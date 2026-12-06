@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import ShopDashboardOverview from "@/components/dashboard/ShopDashboardOverview";
+import VentesComptabilite from "@/components/dashboard/VentesComptabilite";
+import GestionStocks from "@/components/dashboard/GestionStocks";
 import {
   EntrepriseDoc,
   ProduitDoc,
@@ -458,8 +460,10 @@ export default function Dashboard() {
       </div>
 
       <Tabs defaultValue="overview" className="w-full">
-        <TabsList className="grid w-full grid-cols-3 max-w-[600px] mb-8">
+        <TabsList className="grid w-full grid-cols-3 max-w-[760px] mb-8 md:grid-cols-5">
           <TabsTrigger value="overview">Vue d’ensemble</TabsTrigger>
+          <TabsTrigger value="ventes">Ventes & Comptabilité</TabsTrigger>
+          <TabsTrigger value="stocks">Gestion des stocks</TabsTrigger>
           <TabsTrigger value="produits">Mes Produits</TabsTrigger>
           <TabsTrigger value="profil">Profil Entreprise</TabsTrigger>
         </TabsList>
@@ -475,6 +479,22 @@ export default function Dashboard() {
               onCopyLink={handleCopyLink}
             />
           )}
+        </TabsContent>
+
+        <TabsContent value="ventes" className="space-y-6">
+          {entreprise.id_entreprise && (
+            <VentesComptabilite
+              entreprise={entreprise}
+              produits={produits}
+            />
+          )}
+        </TabsContent>
+
+        <TabsContent value="stocks" className="space-y-6">
+          <GestionStocks
+            produits={produits}
+            onAjouterProduit={() => openProductModal()}
+          />
         </TabsContent>
 
         <TabsContent value="produits" className="space-y-6">

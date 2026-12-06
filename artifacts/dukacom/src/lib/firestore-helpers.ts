@@ -53,6 +53,10 @@ export interface ProduitDoc {
   image_url: string;
   categorie?: string;
   date_creation: Timestamp;
+  // Gestion des stocks : quantité disponible à la vente. Les documents
+  // créés avant l'ajout de ce champ sont considérés comme ayant un stock
+  // illimité (undefined) — le tableau de stocks l'affiche comme « illimité ».
+  stock_quantite?: number;
 }
 
 export interface TransactionDoc {
@@ -265,6 +269,48 @@ export async function getActiveProducts(constraints: QueryConstraint[] = []): Pr
   const q = query(collection(db, "produits"), ...constraints, orderBy("date_creation", "desc"));
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ ...d.data(), id_produit: d.id } as ProduitDoc));
+}
+
+// ─── Ventes (Ventes & Comptabilité) ───────────────────────────────────────────
+
+export interface VenteDoc {
+  id_vente?: string;
+  id_entreprise_fk: string;
+  // Infos snapshot au moment de la vente (pour pouvoir afficher l'historique
+  // même si le produit est ensuite modifié ou supprimé).
+  nom_produit: string;
+  prix_unitaire_kmf: number;
+  quantite: number;
+  boutique: string;
+  date_vente: Timestamp;
+  date_saisie?: Timestamp;
+}
+
+export async function createVente(data: Omit<VenteDoc, "id_vente">): Promise<string> {
+  const ref = await addDoc(collection(db, "ventes"), {
+    ...data,
+    date_saisie: serverTimestamp(),
+  });
+  await updateDoc(ref, { id_vente: ref.id });
+  return ref.id;
+}
+
+export async function getVentesForEntreprise(id_entreprise: string): Promise<VenteDoc[]> {
+  // Tri côté client pour éviter d'exiger un index composite Firestore
+  // (where + orderBy sur deux champs différents).
+  const q = query(collection(db, "ventes"), where("id_entreprise_fk", "==", id_entreprise));
+  const snap = await getDocs(q);
+  return snap.docs
+    .map((d) => ({ ...d.data(), id_vente: d.id } as VenteDoc))
+    .sort((a, b) => {
+      const aMs = a.date_vente?.toMillis?.() ?? a.date_saisie?.toMillis?.() ?? 0;
+      const bMs = b.date_vente?.toMillis?.() ?? b.date_saisie?.toMillis?.() ?? 0;
+      return bMs - aMs;
+    });
+}
+
+export async function deleteVente(id: string): Promise<void> {
+  await deleteDoc(doc(db, "ventes", id));
 }
 
 // ─── Transactions ─────────────────────────────────────────────────────────────

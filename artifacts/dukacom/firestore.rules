@@ -50,6 +50,26 @@ service cloud.firestore {
         );
     }
 
+    // Ventes enregistrées par les vendeurs (Ventes & Comptabilité).
+    match /ventes/{venteId} {
+      // Une vente n'est visible que par le propriétaire de la boutique ou un admin.
+      allow read: if isAdmin()
+        || (
+          resource.data.keys().hasAny(["id_entreprise_fk"])
+          && ownsCompanyId(resource.data.id_entreprise_fk)
+        );
+      allow create: if signedIn()
+        && (
+          request.resource.data.keys().hasAny(["id_entreprise_fk"])
+          && ownsCompanyId(request.resource.data.id_entreprise_fk)
+        );
+      allow update, delete: if isAdmin()
+        || (
+          resource.data.keys().hasAny(["id_entreprise_fk"])
+          && ownsCompanyId(resource.data.id_entreprise_fk)
+        );
+    }
+
     match /users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
       allow create: if signedIn() && request.auth.uid == userId;
