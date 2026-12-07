@@ -47,9 +47,12 @@ function etatStock(quantite: number | undefined): EtatStock {
 interface GestionStocksProps {
   produits: ProduitDoc[];
   onAjouterProduit: () => void;
+  // Remonte la nouvelle quantité au parent (Dashboard) pour que l'état
+  // `produits` soit mis à jour et que l'UI reflète immédiatement le changement.
+  onStockChange?: (id: string, nouvelleQuantite: number) => void;
 }
 
-export default function GestionStocks({ produits, onAjouterProduit }: GestionStocksProps) {
+export default function GestionStocks({ produits, onAjouterProduit, onStockChange }: GestionStocksProps) {
   const { toast } = useToast();
   const [recherche, setRecherche] = useState("");
   const [miseAJourId, setMiseAJourId] = useState<string | null>(null);
@@ -83,6 +86,7 @@ export default function GestionStocks({ produits, onAjouterProduit }: GestionSto
     setMiseAJourId(produit.id_produit);
     try {
       await updateProduit(produit.id_produit, { stock_quantite: nouveauStock });
+      onStockChange?.(produit.id_produit, nouveauStock);
       toast({
         title: "Stock mis à jour",
         description: `${produit.titre} : ${nouveauStock} unité${nouveauStock === 1 ? "" : "s"} en stock.`,
@@ -113,6 +117,11 @@ export default function GestionStocks({ produits, onAjouterProduit }: GestionSto
     setMiseAJourId(produit.id_produit);
     try {
       await updateProduit(produit.id_produit, { stock_quantite: n });
+      onStockChange?.(produit.id_produit, n);
+      toast({
+        title: "Stock mis à jour",
+        description: `${produit.titre} : ${n} unité${n === 1 ? "" : "s"} en stock.`,
+      });
     } catch (err) {
       console.error(err);
       toast({
@@ -321,7 +330,7 @@ export default function GestionStocks({ produits, onAjouterProduit }: GestionSto
                               size="icon"
                               className="h-8 w-8"
                               aria-label={`Retirer une unité du stock de ${p.titre}`}
-                              disabled={enCours || etat === "illimite"}
+                              disabled={enCours}
                               onClick={() => ajusterStock(p, -1)}
                             >
                               {enCours ? (
@@ -334,7 +343,7 @@ export default function GestionStocks({ produits, onAjouterProduit }: GestionSto
                               type="number"
                               min="0"
                               value={quantite}
-                              disabled={enCours || etat === "illimite"}
+                              disabled={enCours}
                               onChange={(e) => setStockDirectement(p, e.target.value)}
                               className="h-8 w-20 text-center tabular-nums"
                               aria-label={`Quantité en stock de ${p.titre}`}
@@ -344,7 +353,7 @@ export default function GestionStocks({ produits, onAjouterProduit }: GestionSto
                               size="icon"
                               className="h-8 w-8"
                               aria-label={`Ajouter une unité au stock de ${p.titre}`}
-                              disabled={enCours || etat === "illimite"}
+                              disabled={enCours}
                               onClick={() => ajusterStock(p, 1)}
                             >
                               <Plus className="h-4 w-4" />
@@ -352,7 +361,7 @@ export default function GestionStocks({ produits, onAjouterProduit }: GestionSto
                           </div>
                           {etat === "illimite" && (
                             <p className="mt-1 text-center text-xs text-muted-foreground">
-                              Stock non suivi
+                              Cliquez sur + pour activer le suivi de stock
                             </p>
                           )}
                         </TableCell>

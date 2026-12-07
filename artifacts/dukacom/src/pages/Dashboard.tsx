@@ -61,6 +61,7 @@ export default function Dashboard() {
   const [prodDesc, setProdDesc] = useState("");
   const [prodPrix, setProdPrix] = useState("");
   const [prodCat, setProdCat] = useState("");
+  const [prodStock, setProdStock] = useState("0");
   const [prodImage, setProdImage] = useState<File | null>(null);
   const [prodImagePreview, setProdImagePreview] = useState("");
   const [isSavingProduct, setIsSavingProduct] = useState(false);
@@ -291,6 +292,11 @@ export default function Dashboard() {
       setProdDesc(product.description);
       setProdPrix(product.prix_kmf.toString());
       setProdCat(product.categorie || "");
+      setProdStock(
+        typeof product.stock_quantite === "number"
+          ? String(product.stock_quantite)
+          : "0"
+      );
       setProdImagePreview(product.image_url);
     } else {
       setEditingProduct(null);
@@ -298,6 +304,7 @@ export default function Dashboard() {
       setProdDesc("");
       setProdPrix("");
       setProdCat(entreprise?.categorie || "");
+      setProdStock("0");
       setProdImagePreview("");
     }
     setProdImage(null);
@@ -323,6 +330,8 @@ export default function Dashboard() {
         // Optional: delete old image if editing
       }
       
+      const stockQuantite = Math.max(0, parseInt(prodStock, 10) || 0);
+
       const prodData = {
         id_entreprise_fk: entreprise.id_entreprise,
         titre: prodTitre,
@@ -330,6 +339,7 @@ export default function Dashboard() {
         prix_kmf: parseInt(prodPrix, 10),
         categorie: prodCat,
         image_url: imageUrl,
+        stock_quantite: stockQuantite,
       };
 
       if (editingProduct && editingProduct.id_produit) {
@@ -351,6 +361,17 @@ export default function Dashboard() {
     } finally {
       setIsSavingProduct(false);
     }
+  };
+
+  // Met à jour l'état local `produits` quand un stock change (depuis
+  // Gestion des stocks ou après l'enregistrement d'une vente). Firestore
+  // a déjà été mis à jour par l'appelant ; on ne fait que synchroniser l'UI.
+  const handleStockChange = (id: string, nouvelleQuantite: number) => {
+    setProduits(produits.map(p =>
+      p.id_produit === id
+        ? { ...p, stock_quantite: nouvelleQuantite } as ProduitDoc
+        : p
+    ));
   };
 
   const handleDeleteProduct = async (id: string, imageUrl: string) => {
@@ -486,6 +507,7 @@ export default function Dashboard() {
             <VentesComptabilite
               entreprise={entreprise}
               produits={produits}
+              onStockChange={handleStockChange}
             />
           )}
         </TabsContent>
@@ -494,6 +516,7 @@ export default function Dashboard() {
           <GestionStocks
             produits={produits}
             onAjouterProduit={() => openProductModal()}
+            onStockChange={handleStockChange}
           />
         </TabsContent>
 
@@ -725,17 +748,34 @@ export default function Dashboard() {
                 <Input id="prix" type="number" min="0" required value={prodPrix} onChange={(e) => setProdPrix(e.target.value)} />
               </div>
             </div>
-            
-            <div className="space-y-2">
-              <Label htmlFor="cat">Catégorie</Label>
-              <Select value={prodCat} onValueChange={setProdCat}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Catégorie" />
-                </SelectTrigger>
-                <SelectContent>
-                  {CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                </SelectContent>
-              </Select>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="stock">Quantité en stock *</Label>
+                <Input
+                  id="stock"
+                  type="number"
+                  min="0"
+                  required
+                  value={prodStock}
+                  onChange={(e) => setProdStock(e.target.value)}
+                  placeholder="Ex : 10"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Saisissez 0 si le produit est en rupture. Ce stock est suivi dans l’onglet « Gestion des stocks ».
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="cat">Catégorie</Label>
+                <Select value={prodCat} onValueChange={setProdCat}>
+                  <SelectTrigger id="cat">
+                    <SelectValue placeholder="Catégorie" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
             <div className="space-y-2">

@@ -59,6 +59,7 @@ import {
   createVente,
   deleteVente,
   getVentesForEntreprise,
+  updateProduit,
   serverTimestamp,
   Timestamp,
 } from "@/lib/firestore-helpers";
@@ -69,6 +70,9 @@ const KMF = (value: number) =>
 interface VentesComptabiliteProps {
   entreprise: EntrepriseDoc;
   produits: ProduitDoc[];
+  // Appelé après qu'une vente a décrémenté le stock d'un produit, pour
+  // synchroniser l'état `produits` du Dashboard (et donc l'onglet Stocks).
+  onStockChange?: (id: string, nouvelleQuantite: number) => void;
 }
 
 type Granularite = "jour" | "semaine" | "mois";
@@ -139,7 +143,7 @@ function granulariteKey(ms: number, granularite: Granularite): string {
 
 // ─── Composant ────────────────────────────────────────────────────────────────
 
-export default function VentesComptabilite({ entreprise, produits }: VentesComptabiliteProps) {
+export default function VentesComptabilite({ entreprise, produits, onStockChange }: VentesComptabiliteProps) {
   const { toast } = useToast();
   const [ventes, setVentes] = useState<VenteDoc[]>([]);
   const [isLoadingVentes, setIsLoadingVentes] = useState(true);
@@ -345,7 +349,44 @@ export default function VentesComptabilite({ entreprise, produits }: VentesCompt
         } as VenteDoc,
         ...current,
       ]);
-      toast({ title: "Vente enregistrée", description: `${quantite} × ${nomProduit} — ${KMF(prix * quantite)} KMF` });
+
+      // Décrémenter automatiquement le stock du produit vendu, si le
+      // stock est suivi (stock_quantite est un nombre). Les produits
+      // « illimités » (stock_quantite undefined) ne sont pas touchés —
+      // on peut donc vendre un produit illimité sans contrainte.
+      let stockDecrementOk = true;
+      if (
+        produitChoisi &&
+        produitChoisi.id_produit &&
+        typeof produitChoisi.stock_quantite === "number"
+      ) {
+        const nouveauStock = Math.max(
+          0,
+          produitChoisi.stock_quantite - quantite,
+        );
+        try {
+          await updateProduit(produitChoisi.id_produit, {
+            stock_quantite: nouveauStock,
+          });
+          onStockChange?.(produitChoisi.id_produit, nouveauStock);
+        } catch (stockErr) {
+          // La vente est enregistrée ; on ne bloque pas l'utilisateur
+          // si le décrément échoue. On signale juste l'information.
+          stockDecrementOk = false;
+          console.error("Décrément de stock échoué :", stockErr);
+        }
+      }
+
+      const stockInfo =
+        produitChoisi && typeof produitChoisi.stock_quantite === "number"
+          ? stockDecrementOk
+            ? " Stock mis à jour."
+            : " (stock non mis à jour — vérifiez l'onglet Stocks.)"
+          : "";
+      toast({
+        title: "Vente enregistrée",
+        description: `${quantite} × ${nomProduit} — ${KMF(prix * quantite)} KMF.${stockInfo}`,
+      });
       setIsVenteModalOpen(false);
       setVenteProduitId("");
       setVenteQuantite("1");
@@ -353,9 +394,15 @@ export default function VentesComptabilite({ entreprise, produits }: VentesCompt
       setVenteDate(new Date().toISOString().slice(0, 10));
     } catch (err) {
       console.error(err);
+      const code = (err as { code?: string })?.code || "";
+      const isPermission =
+        code.includes("permission-denied") ||
+        /permission|insufficient|denied/i.test(String(err));
       toast({
         title: "Erreur",
-        description: "Impossible d'enregistrer la vente.",
+        description: isPermission
+          ? "Permission refusée par Firestore. Déployez les règles avec ./scripts/deploy-firestore-rules.sh <project-id> pour activer la collection ventes."
+          : "Impossible d'enregistrer la vente. Vérifiez votre connexion et réessayez.",
         variant: "destructive",
       });
     } finally {
