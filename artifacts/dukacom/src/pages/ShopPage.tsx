@@ -1,8 +1,31 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useRoute } from "wouter";
-import { ArrowLeft, Loader2, Mail, MapPin, MessageCircle, Store, Tag } from "lucide-react";
+import {
+  ArrowLeft,
+  Loader2,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Minus,
+  Plus,
+  ShoppingBag,
+  ShoppingCart,
+  Store,
+  Tag,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import {
   EntrepriseDoc,
@@ -11,9 +34,15 @@ import {
   isEntrepriseSubscriptionActive,
   ProduitDoc,
 } from "@/lib/firestore-helpers";
-import { buildProductOrderWhatsAppUrl } from "@/lib/whatsapp";
+import {
+  buildProductOrderWhatsAppUrl,
+  buildCartOrderWhatsAppUrl,
+  type LignePanier,
+} from "@/lib/whatsapp";
 import { useSubscriptionClock } from "@/hooks/use-subscription-clock";
 import SubscriptionUnavailable from "@/components/SubscriptionUnavailable";
+
+const KMF = (n: number) => n.toLocaleString("fr-FR");
 
 export default function ShopPage() {
   const [, params] = useRoute("/boutique/:id");
@@ -24,6 +53,10 @@ export default function ShopPage() {
   const [notFound, setNotFound] = useState(false);
   const now = useSubscriptionClock(entreprise ? [entreprise] : []);
 
+  // Panier : map productId → quantité
+  const [panier, setPanier] = useState<Record<string, number>>({});
+  const [isCartOpen, setIsCartOpen] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -32,6 +65,7 @@ export default function ShopPage() {
       setNotFound(false);
       setEntreprise(null);
       setProduits([]);
+      setPanier({});
 
       if (!params?.id) {
         setNotFound(true);
@@ -75,6 +109,73 @@ export default function ShopPage() {
     };
   }, [params?.id, toast]);
 
+  // ─── Actions panier ────────────────────────────────────────────────────────
+  const addToCart = (produit: ProduitDoc) => {
+    if (!produit.id_produit) return;
+    setPanier((prev) => ({
+      ...prev,
+      [produit.id_produit!]: (prev[produit.id_produit!] || 0) + 1,
+    }));
+    toast({
+      title: "Ajouté au panier",
+      description: produit.titre,
+    });
+  };
+
+  const setQty = (id: string, qty: number) => {
+    setPanier((prev) => {
+      const next = { ...prev };
+      if (qty <= 0) {
+        delete next[id];
+      } else {
+        next[id] = qty;
+      }
+      return next;
+    });
+  };
+
+  const removeFromCart = (id: string) => {
+    setPanier((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const clearCart = () => setPanier({});
+
+  // Lignes du panier résolues avec les objets produits
+  const lignesPanier: LignePanier[] = useMemo(() => {
+    return Object.entries(panier)
+      .map(([id, qte]) => {
+        const p = produits.find((pr) => pr.id_produit === id);
+        return p ? { produit: p, quantite: qte } : null;
+      })
+      .filter((l): l is LignePanier => l !== null);
+  }, [panier, produits]);
+
+  const nbArticles = lignesPanier.reduce((s, l) => s + l.quantite, 0);
+  const totalPanier = lignesPanier.reduce(
+    (s, l) => s + l.produit.prix_kmf * l.quantite,
+    0,
+  );
+
+  const handleCommanderPanierWhatsApp = () => {
+    if (!entreprise?.whatsapp_num || lignesPanier.length === 0) return;
+    const url = buildCartOrderWhatsAppUrl(
+      entreprise.whatsapp_num,
+      lignesPanier,
+      entreprise.nom_entreprise,
+    );
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handleCommanderUniteWhatsApp = (produit: ProduitDoc) => {
+    if (!entreprise?.whatsapp_num) return;
+    const url = buildProductOrderWhatsAppUrl(entreprise.whatsapp_num, produit);
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -101,14 +202,6 @@ export default function ShopPage() {
   if (!isEntrepriseSubscriptionActive(entreprise, now)) {
     return <SubscriptionUnavailable />;
   }
-
-  const handleWhatsApp = (produit: ProduitDoc) => {
-    const url = buildProductOrderWhatsAppUrl(
-      entreprise.whatsapp_num,
-      produit,
-    );
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
 
   return (
     <div className="min-h-screen bg-gray-50/50">
@@ -189,7 +282,7 @@ export default function ShopPage() {
           <div>
             <h2 className="text-2xl font-bold">Catalogue de la boutique</h2>
             <p className="text-muted-foreground">
-              {produits.length} produit{produits.length === 1 ? "" : "s"} disponible{produits.length === 1 ? "" : "s"}
+              {produits.length} produit{produits.length === 1 ? "" : "s"} disponible{produits.length === 1 ? "" : "s"} — sélectionnez plusieurs articles et commandez en une fois sur WhatsApp.
             </p>
           </div>
         </div>
@@ -202,48 +295,238 @@ export default function ShopPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {produits.map((produit) => (
-              <Card key={produit.id_produit} className="overflow-hidden flex flex-col">
-                <div className="aspect-square bg-muted">
-                  <img
-                    src={produit.image_url}
-                    alt={produit.titre}
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                  />
-                </div>
-                <CardHeader className="p-4 pb-2">
-                  <div className="flex items-start justify-between gap-3">
-                    <h3 className="font-semibold line-clamp-2">{produit.titre}</h3>
-                    <span className="font-bold text-primary whitespace-nowrap">
-                      {produit.prix_kmf.toLocaleString("fr-FR")} KMF
-                    </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-28">
+            {produits.map((produit) => {
+              const inCart = produit.id_produit ? (panier[produit.id_produit] || 0) : 0;
+              return (
+                <Card key={produit.id_produit} className="overflow-hidden flex flex-col">
+                  <div className="aspect-square bg-muted">
+                    <img
+                      src={produit.image_url}
+                      alt={produit.titre}
+                      className="w-full h-full object-cover"
+                      loading="lazy"
+                    />
                   </div>
-                </CardHeader>
-                <CardContent className="p-4 pt-0 flex-1 flex flex-col">
-                  <p className="text-sm text-muted-foreground line-clamp-3 mb-4">
-                    {produit.description}
-                  </p>
-                  {produit.categorie && (
-                    <span className="inline-block self-start px-2 py-1 bg-secondary text-secondary-foreground text-xs rounded-md mb-4">
-                      {produit.categorie}
-                    </span>
-                  )}
-                  <Button
-                    className="w-full mt-auto bg-[hsl(var(--whatsapp))] hover:bg-[hsl(var(--whatsapp))/0.9] text-white"
-                    onClick={() => handleWhatsApp(produit)}
-                    disabled={!entreprise.whatsapp_num}
-                  >
-                    <MessageCircle className="w-4 h-4 mr-2" />
-                    Commander sur WhatsApp
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
+                  <CardHeader className="p-4 pb-2">
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="font-semibold line-clamp-2">{produit.titre}</h3>
+                      <span className="font-bold text-primary whitespace-nowrap">
+                        {KMF(produit.prix_kmf)} KMF
+                      </span>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="p-4 pt-0 flex-1 flex flex-col">
+                    <p className="text-sm text-muted-foreground line-clamp-3 mb-4">
+                      {produit.description}
+                    </p>
+                    {produit.categorie && (
+                      <span className="inline-block self-start px-2 py-1 bg-secondary text-secondary-foreground text-xs rounded-md mb-4">
+                        {produit.categorie}
+                      </span>
+                    )}
+                    {inCart > 0 ? (
+                      <div className="mt-auto space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-9 w-9"
+                            aria-label={`Retirer une ${produit.titre} du panier`}
+                            onClick={() => produit.id_produit && setQty(produit.id_produit, inCart - 1)}
+                          >
+                            <Minus className="h-4 w-4" />
+                          </Button>
+                          <Badge variant="secondary" className="text-sm">
+                            {inCart} dans le panier
+                          </Badge>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-9 w-9"
+                            aria-label={`Ajouter une ${produit.titre} au panier`}
+                            onClick={() => setQty(produit.id_produit!, inCart + 1)}
+                          >
+                            <Plus className="h-4 w-4" />
+                          </Button>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="w-full text-muted-foreground"
+                          onClick={() => produit.id_produit && handleCommanderUniteWhatsApp(produit)}
+                          disabled={!entreprise.whatsapp_num}
+                        >
+                          <MessageCircle className="w-4 h-4 mr-2" />
+                          Commander juste celui-ci
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="mt-auto flex flex-col gap-2">
+                        <Button
+                          className="w-full bg-[hsl(var(--whatsapp))] hover:bg-[hsl(var(--whatsapp))/0.9] text-white"
+                          onClick={() => addToCart(produit)}
+                          disabled={!entreprise.whatsapp_num}
+                        >
+                          <ShoppingCart className="w-4 h-4 mr-2" />
+                          Ajouter au panier
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="w-full text-muted-foreground"
+                          onClick={() => handleCommanderUniteWhatsApp(produit)}
+                          disabled={!entreprise.whatsapp_num}
+                        >
+                          <MessageCircle className="w-4 h-4 mr-2" />
+                          Commander juste celui-ci
+                        </Button>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         )}
       </main>
+
+      {/* Barre panier flottante */}
+      {nbArticles > 0 && (
+        <div className="fixed bottom-0 inset-x-0 z-40 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 shadow-lg">
+          <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4">
+            <button
+              type="button"
+              className="flex items-center gap-3 text-left flex-1 min-w-0"
+              onClick={() => setIsCartOpen(true)}
+            >
+              <span className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[hsl(var(--whatsapp))/0.15] text-[hsl(var(--whatsapp))]">
+                <ShoppingCart className="h-5 w-5" />
+                <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs font-bold text-primary-foreground">
+                  {nbArticles}
+                </span>
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">
+                  {nbArticles} article{nbArticles === 1 ? "" : "s"}
+                </span>
+                <span className="block text-sm text-muted-foreground">
+                  Total : <span className="font-semibold text-foreground">{KMF(totalPanier)} KMF</span>
+                </span>
+              </span>
+            </button>
+            <Button
+              className="bg-[hsl(var(--whatsapp))] hover:bg-[hsl(var(--whatsapp))/0.9] text-white shrink-0"
+              onClick={() => setIsCartOpen(true)}
+            >
+              <MessageCircle className="w-4 h-4 mr-2" />
+              Commander
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Modale panier */}
+      <Dialog open={isCartOpen} onOpenChange={setIsCartOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShoppingBag className="h-5 w-5" />
+              Mon panier
+            </DialogTitle>
+            <DialogDescription>
+              Vérifiez vos articles puis envoyez la commande complète sur WhatsApp à {entreprise.nom_entreprise}.
+            </DialogDescription>
+          </DialogHeader>
+
+          {lignesPanier.length === 0 ? (
+            <div className="py-8 text-center text-muted-foreground">
+              <ShoppingBag className="w-10 h-10 mx-auto mb-3 opacity-30" />
+              <p>Votre panier est vide.</p>
+            </div>
+          ) : (
+            <div className="space-y-3 max-h-[50vh] overflow-y-auto">
+              {lignesPanier.map(({ produit, quantite }) => (
+                <div
+                  key={produit.id_produit}
+                  className="flex items-center gap-3 rounded-lg border p-2"
+                >
+                  <img
+                    src={produit.image_url}
+                    alt={produit.titre}
+                    className="h-12 w-12 rounded-md object-cover"
+                    loading="lazy"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm line-clamp-1">{produit.titre}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {KMF(produit.prix_kmf)} KMF × {quantite} ={" "}
+                      <span className="font-semibold text-foreground">
+                        {KMF(produit.prix_kmf * quantite)} KMF
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-7 w-7"
+                      aria-label="Diminuer"
+                      onClick={() => produit.id_produit && setQty(produit.id_produit, quantite - 1)}
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </Button>
+                    <span className="w-6 text-center text-sm font-medium tabular-nums">{quantite}</span>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-7 w-7"
+                      aria-label="Augmenter"
+                      onClick={() => produit.id_produit && setQty(produit.id_produit, quantite + 1)}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-destructive hover:bg-destructive/10"
+                      aria-label="Retirer du panier"
+                      onClick={() => produit.id_produit && removeFromCart(produit.id_produit)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {lignesPanier.length > 0 && (
+            <div className="space-y-3 pt-2">
+              <div className="flex items-center justify-between rounded-lg bg-muted px-4 py-3">
+                <span className="text-sm text-muted-foreground">Total de la commande</span>
+                <span className="text-lg font-bold text-primary">{KMF(totalPanier)} KMF</span>
+              </div>
+              <DialogFooter className="flex-col gap-2 sm:flex-col">
+                <Button
+                  className="w-full bg-[hsl(var(--whatsapp))] hover:bg-[hsl(var(--whatsapp))/0.9] text-white"
+                  onClick={() => {
+                    handleCommanderPanierWhatsApp();
+                  }}
+                  disabled={!entreprise.whatsapp_num}
+                >
+                  <MessageCircle className="w-4 h-4 mr-2" />
+                  Envoyer la commande sur WhatsApp
+                </Button>
+                <Button variant="outline" className="w-full" onClick={clearCart}>
+                  <X className="w-4 h-4 mr-2" />
+                  Vider le panier
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

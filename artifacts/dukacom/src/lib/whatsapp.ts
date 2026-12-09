@@ -20,3 +20,64 @@ export function buildProductOrderWhatsAppUrl(
 
   return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
 }
+
+// ─── Commande multi-produits (panier) ────────────────────────────────────────
+
+export interface LignePanier {
+  produit: ProduitDoc;
+  quantite: number;
+}
+
+/**
+ * Construit un lien wa.me pré-rempli avec une commande groupant plusieurs
+ * produits. Le message liste chaque ligne (nom, quantité, prix unitaire,
+ * total ligne) puis le total général, suivi du lien vers la boutique.
+ *
+ * Utilisé par la page boutique (ShopPage) pour le panier multi-produits.
+ */
+export function buildCartOrderWhatsAppUrl(
+  phoneNumber: string,
+  lignes: LignePanier[],
+  shopName?: string,
+): string {
+  const normalizedPhone = phoneNumber.replace(/\D/g, "");
+
+  const lignesValides = lignes.filter(
+    (l) => l.produit && l.quantite > 0,
+  );
+
+  // En-tête
+  const intro =
+    shopName
+      ? `Bonjour ${shopName}, je souhaite commander :\n\n`
+      : "Bonjour, je souhaite commander :\n\n";
+
+  // Détail des lignes
+  const detail = lignesValides
+    .map((l) => {
+      const prixUnit = l.produit.prix_kmf.toLocaleString("fr-FR");
+      const totalLigne = (l.produit.prix_kmf * l.quantite).toLocaleString("fr-FR");
+      return `• ${l.produit.titre} — ${prixUnit} KMF × ${l.quantite} = ${totalLigne} KMF`;
+    })
+    .join("\n");
+
+  // Total général
+  const totalGeneral = lignesValides.reduce(
+    (sum, l) => sum + l.produit.prix_kmf * l.quantite,
+    0,
+  );
+  const total = `\n\n*Total : ${totalGeneral.toLocaleString("fr-FR")} KMF*`;
+
+  // Lien vers la boutique (si au moins un produit a un id)
+  const premierProduitId = lignesValides.find((l) => l.produit.id_produit)?.produit
+    .id_produit;
+  const shopUrl = premierProduitId
+    ? `\n\nVoir la boutique : ${DUKACOM_SITE_URL}/boutique/${encodeURIComponent(
+        lignesValides[0]?.produit.id_entreprise_fk ?? "",
+      )}`
+    : "";
+
+  const message = `${intro}${detail}${total}${shopUrl}`;
+
+  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
+}

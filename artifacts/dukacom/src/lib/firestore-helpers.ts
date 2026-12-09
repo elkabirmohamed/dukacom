@@ -19,6 +19,11 @@ import { db } from "./firebase";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+/** Durée de la période d'essai gratuite, en jours. */
+export const DUREE_ESSAI_JOURS = 30;
+/** Durée d'un abonnement payant, en jours. */
+export const DUREE_ABONNEMENT_JOURS = 30;
+
 export interface UserDoc {
   uid: string;
   email: string;
@@ -105,7 +110,7 @@ function normalizeEntreprise(data: DocumentData, id: string): EntrepriseDoc {
   );
   const dateExpiration = toTimestamp(
     data.date_expiration_abonnement ?? data.trialEndDate,
-    Timestamp.fromMillis(now.toMillis() + 60 * 24 * 60 * 60 * 1000),
+    Timestamp.fromMillis(now.toMillis() + DUREE_ESSAI_JOURS * 24 * 60 * 60 * 1000),
   );
   const isActive =
     data.statut_abonnement === "actif" ||
@@ -369,8 +374,8 @@ export async function getConfig(): Promise<ConfigDoc> {
   return {
     mvola_number: import.meta.env.VITE_MVOLA_NUMBER || "492 13 77",
     abonnement_mensuel_kmf: 5000,
-    duree_essai_jours: 60,
-    duree_abonnement_jours: 30,
+    duree_essai_jours: DUREE_ESSAI_JOURS,
+    duree_abonnement_jours: DUREE_ABONNEMENT_JOURS,
   };
 }
 

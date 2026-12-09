@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
-import { Timestamp, getEntrepriseByOwner } from "@/lib/firestore-helpers";
+import { Timestamp, getEntrepriseByOwner, DUREE_ESSAI_JOURS } from "@/lib/firestore-helpers";
 import { uploadToCloudinary } from "@/lib/storage-helpers";
 import { addDoc, collection } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -119,9 +119,9 @@ export default function CompanySetup() {
         return;
       }
 
-      // Étape 2 — Calcul des dates d'essai (60 jours)
+      // Étape 2 — Calcul des dates d'essai (30 jours)
       const trialStartDate = Timestamp.now();
-      const trialEndDate = Timestamp.fromMillis(Date.now() + 60 * 24 * 60 * 60 * 1000);
+      const trialEndDate = Timestamp.fromMillis(Date.now() + DUREE_ESSAI_JOURS * 24 * 60 * 60 * 1000);
 
       // Étape 3 — Enregistrement Firestore (timeout 15 s)
       try {
@@ -157,7 +157,7 @@ export default function CompanySetup() {
 
       toast({
         title: "Entreprise créée !",
-        description: "Bienvenue sur votre tableau de bord. Vous bénéficiez de 60 jours d'essai gratuit.",
+        description: `Bienvenue sur votre tableau de bord. Vous bénéficiez de ${DUREE_ESSAI_JOURS} jours d'essai gratuit.`,
       });
       setLocation("/tableau-de-bord");
     } catch (err: any) {

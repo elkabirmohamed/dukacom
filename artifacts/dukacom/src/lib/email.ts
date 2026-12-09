@@ -16,6 +16,25 @@ export interface RecuEmailParams {
   dateExpiration: Date;
 }
 
+/** Indique si EmailJS est configuré (variables d'env présentes). */
+export function isEmailjsConfigured(): boolean {
+  return Boolean(SERVICE_ID && TEMPLATE_ID && PUBLIC_KEY);
+}
+
+/**
+ * Raison pour laquelle un reçu n'a pas pu être envoyé. Permet à l'admin
+ * d'afficher un message d'erreur précis plutôt qu'un échec générique.
+ */
+export type RaisonEchecRecu =
+  | "non_configure"
+  | "email_manquant"
+  | "erreur_envoi";
+
+export interface ResultatEnvoiRecu {
+  envoye: boolean;
+  raison?: RaisonEchecRecu;
+}
+
 /**
  * Envoie le reçu officiel de paiement d'abonnement au commerçant via EmailJS,
  * juste après qu'un admin ait validé sa transaction MVola.
@@ -23,17 +42,17 @@ export interface RecuEmailParams {
  * Ne bloque jamais le flux de validation admin : les erreurs sont journalisées
  * mais n'interrompent pas l'activation de l'abonnement (déjà effectuée en base).
  */
-export async function sendRecuPaiementEmail(params: RecuEmailParams): Promise<boolean> {
+export async function sendRecuPaiementEmail(params: RecuEmailParams): Promise<ResultatEnvoiRecu> {
   if (!SERVICE_ID || !TEMPLATE_ID || !PUBLIC_KEY) {
     console.error(
-      "EmailJS non configuré : VITE_EMAILJS_SERVICE_ID / VITE_EMAILJS_TEMPLATE_ID / VITE_EMAILJS_PUBLIC_KEY manquants."
+      "EmailJS non configuré : VITE_EMAILJS_SERVICE_ID / VITE_EMAILJS_TEMPLATE_ID / VITE_EMAILJS_PUBLIC_KEY manquants dans les variables d'environnement Vercel."
     );
-    return false;
+    return { envoye: false, raison: "non_configure" };
   }
 
   if (!params.toEmail) {
     console.warn("Aucune adresse e-mail de contact pour cette entreprise, reçu non envoyé.");
-    return false;
+    return { envoye: false, raison: "email_manquant" };
   }
 
   try {
@@ -50,9 +69,9 @@ export async function sendRecuPaiementEmail(params: RecuEmailParams): Promise<bo
       },
       { publicKey: PUBLIC_KEY }
     );
-    return true;
+    return { envoye: true };
   } catch (err) {
     console.error("Échec de l'envoi du reçu par e-mail :", err);
-    return false;
+    return { envoye: false, raison: "erreur_envoi" };
   }
 }
