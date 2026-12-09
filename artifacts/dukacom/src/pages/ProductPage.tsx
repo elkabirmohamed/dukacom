@@ -13,6 +13,7 @@ import {
 import { buildProductOrderWhatsAppUrl, DUKACOM_SITE_URL } from "@/lib/whatsapp";
 import { useSubscriptionClock } from "@/hooks/use-subscription-clock";
 import SubscriptionUnavailable from "@/components/SubscriptionUnavailable";
+import ShareButtons from "@/components/shop/ShareButtons";
 
 function useProductMetadata(product: ProduitDoc | null) {
   useEffect(() => {
@@ -233,6 +234,11 @@ export default function ProductPage() {
               <MessageCircle className="mr-2 h-4 w-4" />
               Commander sur WhatsApp
             </Button>
+            <ShareButtons
+              className="mt-4 justify-center"
+              url={`${DUKACOM_SITE_URL}/produit/${encodeURIComponent(product.id_produit ?? "")}`}
+              title={`${product.titre} — ${product.prix_kmf.toLocaleString("fr-FR")} KMF sur DukaCom`}
+            />
           </CardContent>
         </div>
       </Card>

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider } from 'next-themes';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
@@ -18,6 +19,7 @@ const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const Admin = lazy(() => import('@/pages/Admin'));
 const ShopPage = lazy(() => import('@/pages/ShopPage'));
 const ProductPage = lazy(() => import('@/pages/ProductPage'));
+const Boutiques = lazy(() => import('@/pages/Boutiques'));
 
 const queryClient = new QueryClient();
 
@@ -32,6 +34,7 @@ function Router() {
     >
       <Switch>
         <Route path="/" component={Home} />
+        <Route path="/boutiques" component={Boutiques} />
         <Route path="/boutique/:id" component={ShopPage} />
         <Route path="/produit/:id" component={ProductPage} />
         <Route path="/connexion" component={Login} />
@@ -49,19 +52,21 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <TooltipProvider>
-          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-            <div className="min-h-screen bg-background text-foreground flex flex-col">
-              <Navbar />
-              <main className="flex-1 flex flex-col">
-                <Router />
-              </main>
-            </div>
-          </WouterRouter>
-          <Toaster />
-        </TooltipProvider>
-      </AuthProvider>
+      <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+        <AuthProvider>
+          <TooltipProvider>
+            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+              <div className="min-h-screen bg-background text-foreground flex flex-col">
+                <Navbar />
+                <main className="flex-1 flex flex-col">
+                  <Router />
+                </main>
+              </div>
+            </WouterRouter>
+            <Toaster />
+          </TooltipProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

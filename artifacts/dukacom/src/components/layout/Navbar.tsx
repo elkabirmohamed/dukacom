@@ -1,7 +1,33 @@
 import { Link, useLocation } from "wouter";
+import { useTheme } from "next-themes";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { LogOut, User, Store, ShieldCheck, LayoutGrid } from "lucide-react";
+import { LogOut, User, Store, ShieldCheck, LayoutGrid, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
+
+function ThemeToggle() {
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  // next-themes rend un thème côté serveur inconnu jusqu'au montage client ;
+  // on évite le flash en n'affichant l'icône qu'après mount.
+  useEffect(() => setMounted(true), []);
+  if (!mounted) {
+    return <Button variant="ghost" size="icon" aria-label="Basculer le thème" className="h-9 w-9" />;
+  }
+  const isDark = theme === "dark";
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="h-9 w-9"
+      aria-label={isDark ? "Passer en mode clair" : "Passer en mode sombre"}
+      title={isDark ? "Mode clair" : "Mode sombre"}
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+    >
+      {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+    </Button>
+  );
+}
 
 function Logo() {
   return (
@@ -55,7 +81,7 @@ export function Navbar() {
               </Link>
             </Button>
             <Button variant="ghost" size="sm" asChild className="text-muted-foreground hover:text-foreground">
-              <Link href="/">
+              <Link href="/boutiques">
                 <Store className="w-4 h-4 mr-1.5" />
                 Boutiques
               </Link>
@@ -63,7 +89,8 @@ export function Navbar() {
           </nav>
         </div>
 
-        <nav className="flex items-center gap-2 sm:gap-3">
+        <nav className="flex items-center gap-1 sm:gap-2">
+          <ThemeToggle />
           {!currentUser ? (
             <>
               <Button variant="ghost" asChild className="hidden sm:inline-flex" size="sm">

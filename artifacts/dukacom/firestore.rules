@@ -70,6 +70,23 @@ service cloud.firestore {
         );
     }
 
+    // Avis / notes laissés par les acheteurs sur les boutiques.
+    // Lecture publique (tout le monde peut voir les avis), création par
+    // tout utilisateur connecté. La note doit être entre 1 et 5.
+    match /avis/{avisId} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAll(["id_entreprise_fk", "note"])
+        && request.resource.data.note is number
+        && request.resource.data.note >= 1
+        && request.resource.data.note <= 5;
+      allow update, delete: if isAdmin()
+        || (
+          resource.data.keys().hasAny(["id_entreprise_fk"])
+          && ownsCompanyId(resource.data.id_entreprise_fk)
+        );
+    }
+
     match /users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
       allow create: if signedIn() && request.auth.uid == userId;

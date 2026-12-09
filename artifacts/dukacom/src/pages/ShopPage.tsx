@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useRoute } from "wouter";
 import {
   ArrowLeft,
+  BadgeCheck,
   Loader2,
   Mail,
   MapPin,
@@ -41,6 +42,9 @@ import {
 } from "@/lib/whatsapp";
 import { useSubscriptionClock } from "@/hooks/use-subscription-clock";
 import SubscriptionUnavailable from "@/components/SubscriptionUnavailable";
+import ShopReviews from "@/components/shop/ShopReviews";
+import ShareButtons from "@/components/shop/ShareButtons";
+import { DUKACOM_SITE_URL } from "@/lib/whatsapp";
 
 const KMF = (n: number) => n.toLocaleString("fr-FR");
 
@@ -229,7 +233,15 @@ export default function ShopPage() {
               </div>
               <div className="space-y-3">
                 <p className="text-sm uppercase tracking-wider opacity-75">Vitrine boutique</p>
-                <h1 className="text-3xl md:text-4xl font-bold">{entreprise.nom_entreprise}</h1>
+                <h1 className="text-3xl md:text-4xl font-bold flex items-center flex-wrap gap-2">
+                  {entreprise.nom_entreprise}
+                  {entreprise.verifie && (
+                    <Badge className="bg-green-500 text-white hover:bg-green-500">
+                      <BadgeCheck className="w-4 h-4 mr-1" />
+                      Vérifiée
+                    </Badge>
+                  )}
+                </h1>
                 <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-primary-foreground/85">
                   <span className="flex items-center gap-2">
                     <MapPin className="w-4 h-4" />
@@ -389,6 +401,20 @@ export default function ShopPage() {
             })}
           </div>
         )}
+
+        {/* Partage + avis */}
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_2fr] gap-6 mt-8">
+          <Card>
+            <CardContent className="p-5">
+              <h3 className="font-semibold mb-3">Partager cette boutique</h3>
+              <ShareButtons
+                url={`${DUKACOM_SITE_URL}/boutique/${encodeURIComponent(entreprise.id_entreprise!)}`}
+                title={`Découvrez ${entreprise.nom_entreprise} sur DukaCom`}
+              />
+            </CardContent>
+          </Card>
+          <ShopReviews entrepriseId={entreprise.id_entreprise!} />
+        </div>
       </main>
 
       {/* Barre panier flottante */}

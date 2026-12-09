@@ -47,6 +47,10 @@ export interface EntrepriseDoc {
   statut_abonnement: "actif" | "suspendu";
   categorie?: string;
   email_contact?: string;
+  // Badge « Vérifiée » — attribué manuellement par l'admin via Firestore
+  // (champ `verifie: true` sur le document entreprise). Affiché publiquement
+  // pour renforcer la confiance des acheteurs.
+  verifie?: boolean;
 }
 
 export interface ProduitDoc {
@@ -316,6 +320,50 @@ export async function getVentesForEntreprise(id_entreprise: string): Promise<Ven
 
 export async function deleteVente(id: string): Promise<void> {
   await deleteDoc(doc(db, "ventes", id));
+}
+
+// ─── Avis / Notes (reviews) ───────────────────────────────────────────────────
+
+export interface AvisDoc {
+  id_avis?: string;
+  id_entreprise_fk: string;
+  note: number; // 1 à 5
+  commentaire: string;
+  nom_auteur?: string;
+  date_creation: Timestamp;
+}
+
+export async function createAvis(data: Omit<AvisDoc, "id_avis">): Promise<string> {
+  const ref = await addDoc(collection(db, "avis"), {
+    ...data,
+    date_creation: serverTimestamp(),
+  });
+  await updateDoc(ref, { id_avis: ref.id });
+  return ref.id;
+}
+
+export async function getAvisForEntreprise(id_entreprise: string): Promise<AvisDoc[]> {
+  // Tri côté client (where + orderBy sur deux champs → index composite sinon).
+  const q = query(collection(db, "avis"), where("id_entreprise_fk", "==", id_entreprise));
+  const snap = await getDocs(q);
+  return snap.docs
+    .map((d) => ({ ...d.data(), id_avis: d.id } as AvisDoc))
+    .sort((a, b) => {
+      const aMs = a.date_creation?.toMillis?.() ?? 0;
+      const bMs = b.date_creation?.toMillis?.() ?? 0;
+      return bMs - aMs;
+    });
+}
+
+export interface ResumeAvis {
+  moyenne: number; // 0 si aucun avis
+  nombre: number;
+}
+
+export function calculerResumeAvis(avis: AvisDoc[]): ResumeAvis {
+  if (avis.length === 0) return { moyenne: 0, nombre: 0 };
+  const somme = avis.reduce((s, a) => s + (a.note || 0), 0);
+  return { moyenne: somme / avis.length, nombre: avis.length };
 }
 
 // ─── Transactions ─────────────────────────────────────────────────────────────

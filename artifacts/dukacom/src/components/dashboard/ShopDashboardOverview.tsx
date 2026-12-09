@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/card";
 import type { EntrepriseDoc, ProduitDoc } from "@/lib/firestore-helpers";
 import { DUKACOM_SITE_URL } from "@/lib/whatsapp";
+import ShopQrCode from "@/components/dashboard/ShopQrCode";
 
 interface ShopDashboardOverviewProps {
   entreprise: EntrepriseDoc;
@@ -211,6 +212,12 @@ export default function ShopDashboardOverview({
           )}
         </CardContent>
       </Card>
+
+      {/* QR code de la vitrine — pour affichage en boutique */}
+      <ShopQrCode
+        shopUrl={shopUrl}
+        shopName={entreprise.nom_entreprise}
+      />
     </div>
   );
 }
