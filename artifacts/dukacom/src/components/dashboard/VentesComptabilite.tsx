@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
-  TrendingUp,
   Coins,
+  Download,
   Loader2,
   Minus,
   Package,
@@ -10,6 +10,7 @@ import {
   ShoppingBag,
   Store as StoreIcon,
   Trash2,
+  TrendingUp,
 } from "lucide-react";
 import {
   Area,
@@ -431,6 +432,45 @@ export default function VentesComptabilite({ entreprise, produits, onStockChange
 
   const hasFilters = filtreBoutique !== "all" || filtreDebut || filtreFin;
 
+  // Export CSV des ventes filtrées. Séparateur point-virgule (Excel FR),
+  // encodage UTF-8 avec BOM pour les accents.
+  const handleExportCsv = () => {
+    if (ventesFiltrees.length === 0) {
+      toast({ title: "Aucune vente à exporter", description: "Ajustez les filtres puis réessayez.", variant: "destructive" });
+      return;
+    }
+    const header = ["Date", "Produit", "Prix unitaire (KMF)", "Quantite", "Total (KMF)", "Boutique"];
+    const rows = ventesFiltrees.map((v) => {
+      const ms = v.date_vente?.toMillis?.() ?? v.date_saisie?.toMillis?.() ?? 0;
+      const date = ms ? new Date(ms).toLocaleDateString("fr-FR") : "";
+      const total = v.prix_unitaire_kmf * v.quantite;
+      return [
+        date,
+        v.nom_produit,
+        String(v.prix_unitaire_kmf),
+        String(v.quantite),
+        String(total),
+        v.boutique,
+      ].map((cell) => {
+        // Échapper les guillemets et entourer les champs contenant ; ou "
+        const c = String(cell).replace(/"/g, '""');
+        return /[;"\n]/.test(c) ? `"${c}"` : c;
+      }).join(";");
+    });
+    const csv = "\uFEFF" + [header.join(";"), ...rows].join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const today = new Date().toISOString().slice(0, 10);
+    a.download = `ventes-${entreprise.nom_entreprise.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${today}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast({ title: "Export CSV prêt", description: `${ventesFiltrees.length} vente(s) exportée(s).` });
+  };
+
   return (
     <div className="space-y-6">
       {/* KPIs */}
@@ -577,10 +617,16 @@ export default function VentesComptabilite({ entreprise, produits, onStockChange
               {ventesFiltrees.length} vente{ventesFiltrees.length === 1 ? "" : "s"} affichée{ventesFiltrees.length === 1 ? "" : "s"} — toutes les valeurs en KMF.
             </CardDescription>
           </div>
-          <Button onClick={() => setIsVenteModalOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Enregistrer une vente
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handleExportCsv} disabled={ventesFiltrees.length === 0}>
+              <Download className="mr-2 h-4 w-4" />
+              Exporter CSV
+            </Button>
+            <Button onClick={() => setIsVenteModalOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" />
+              Enregistrer une vente
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Barre de filtres */}

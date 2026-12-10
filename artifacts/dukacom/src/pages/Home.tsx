@@ -50,6 +50,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { buildProductOrderWhatsAppUrl } from "@/lib/whatsapp";
 import { useSubscriptionClock } from "@/hooks/use-subscription-clock";
+import FavoriteButton from "@/components/shop/FavoriteButton";
 
 const VILLES = ["Moroni", "Mutsamudu", "Fomboni", "Domoni", "Sima", "Ouani", "Mitsoudjé", "Mitsamiouli", "Bandamaji", "Ntsoudjini"];
 
@@ -416,7 +417,7 @@ export default function Home() {
             {filteredProduits.slice(0, 24).map((p) => {
               const ent = entreprises[p.id_entreprise_fk];
               return (
-                <Card key={p.id_produit} className="flex flex-col overflow-hidden hover:shadow-lg transition-shadow">
+                <Card key={p.id_produit} className="flex flex-col overflow-hidden hover:shadow-lg transition-shadow relative">
                   <Link href={`/produit/${p.id_produit}`} className="relative aspect-square bg-muted block">
                     <img
                       src={p.image_url}
@@ -430,6 +431,20 @@ export default function Home() {
                       </div>
                     )}
                   </Link>
+                  {p.id_produit && (
+                    <div className="absolute top-2 right-2 z-10">
+                      <FavoriteButton
+                        product={{
+                          id: p.id_produit,
+                          titre: p.titre,
+                          prix_kmf: p.prix_kmf,
+                          image_url: p.image_url,
+                          id_entreprise_fk: p.id_entreprise_fk,
+                          categorie: p.categorie,
+                        }}
+                      />
+                    </div>
+                  )}
                   <CardHeader className="p-4 pb-2">
                     <div className="flex justify-between items-start gap-2">
                       <h3 className="font-semibold text-base line-clamp-2 leading-tight">{p.titre}</h3>
@@ -567,7 +582,8 @@ export default function Home() {
               <p className="font-semibold text-white text-sm uppercase tracking-wider">Pour les acheteurs</p>
               <ul className="space-y-1.5 text-sm">
                 <li><Link href="/" className="hover:text-white transition-colors">Rechercher un produit</Link></li>
-                <li><Link href="/" className="hover:text-white transition-colors">Découvrir les boutiques</Link></li>
+                <li><Link href="/boutiques" className="hover:text-white transition-colors">Découvrir les boutiques</Link></li>
+                <li><Link href="/favoris" className="hover:text-white transition-colors">Mes favoris</Link></li>
                 <li><span className="opacity-70">Commande via WhatsApp</span></li>
               </ul>
             </div>
@@ -577,6 +593,14 @@ export default function Home() {
                 <li><Link href="/inscription" className="hover:text-white transition-colors">Créer ma boutique</Link></li>
                 <li><Link href="/connexion" className="hover:text-white transition-colors">Mon tableau de bord</Link></li>
                 <li className="flex items-center gap-1.5"><PhoneCall className="w-3.5 h-3.5" /> Support vendeur</li>
+              </ul>
+            </div>
+            <div className="space-y-2">
+              <p className="font-semibold text-white text-sm uppercase tracking-wider">Informations</p>
+              <ul className="space-y-1.5 text-sm">
+                <li><Link href="/faq" className="hover:text-white transition-colors">FAQ — Questions fréquentes</Link></li>
+                <li><Link href="/cgu" className="hover:text-white transition-colors">Conditions d'utilisation</Link></li>
+                <li><Link href="/confidentialite" className="hover:text-white transition-colors">Confidentialité</Link></li>
               </ul>
             </div>
           </div>

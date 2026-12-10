@@ -2,8 +2,9 @@ import { Link, useLocation } from "wouter";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { LogOut, User, Store, ShieldCheck, LayoutGrid, Moon, Sun } from "lucide-react";
+import { LogOut, User, Store, ShieldCheck, LayoutGrid, Moon, Sun, Heart } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useFavorites } from "@/lib/favorites";
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme();
@@ -60,6 +61,7 @@ function Logo() {
 export function Navbar() {
   const { currentUser, userDoc, logout } = useAuth();
   const [, setLocation] = useLocation();
+  const { count: favCount } = useFavorites();
 
   const handleLogout = async () => {
     await logout();
@@ -90,6 +92,16 @@ export function Navbar() {
         </div>
 
         <nav className="flex items-center gap-1 sm:gap-2">
+          <Button variant="ghost" size="icon" asChild className="relative h-9 w-9" title="Mes favoris">
+            <Link href="/favoris">
+              <Heart className="h-5 w-5" />
+              {favCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-xs font-bold text-white">
+                  {favCount > 9 ? "9+" : favCount}
+                </span>
+              )}
+            </Link>
+          </Button>
           <ThemeToggle />
           {!currentUser ? (
             <>
