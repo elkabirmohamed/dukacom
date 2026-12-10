@@ -66,6 +66,10 @@ export interface ProduitDoc {
   // créés avant l'ajout de ce champ sont considérés comme ayant un stock
   // illimité (undefined) — le tableau de stocks l'affiche comme « illimité ».
   stock_quantite?: number;
+  // Photos supplémentaires (galerie). L'image principale reste image_url
+  // pour la rétro-compatibilité ; images_url contient les photos
+  // additionnelles affichées en galerie sur la page produit.
+  images_url?: string[];
 }
 
 export interface TransactionDoc {

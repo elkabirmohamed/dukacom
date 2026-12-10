@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import ShopDashboardOverview from "@/components/dashboard/ShopDashboardOverview";
 import VentesComptabilite from "@/components/dashboard/VentesComptabilite";
 import GestionStocks from "@/components/dashboard/GestionStocks";
+import NotificationBell from "@/components/dashboard/NotificationBell";
 import {
   EntrepriseDoc,
   ProduitDoc,
@@ -64,6 +65,8 @@ export default function Dashboard() {
   const [prodStock, setProdStock] = useState("0");
   const [prodImage, setProdImage] = useState<File | null>(null);
   const [prodImagePreview, setProdImagePreview] = useState("");
+  const [prodExtraImages, setProdExtraImages] = useState<File[]>([]);
+  const [prodExtraPreviews, setProdExtraPreviews] = useState<string[]>([]);
   const [isSavingProduct, setIsSavingProduct] = useState(false);
 
   // State for company profile
@@ -298,6 +301,7 @@ export default function Dashboard() {
           : "0"
       );
       setProdImagePreview(product.image_url);
+      setProdExtraPreviews(product.images_url || []);
     } else {
       setEditingProduct(null);
       setProdTitre("");
@@ -306,8 +310,10 @@ export default function Dashboard() {
       setProdCat(entreprise?.categorie || "");
       setProdStock("0");
       setProdImagePreview("");
+      setProdExtraPreviews([]);
     }
     setProdImage(null);
+    setProdExtraImages([]);
     setIsProductModalOpen(true);
   };
 
@@ -327,9 +333,21 @@ export default function Dashboard() {
       if (prodImage) {
         const path = `produits/${entreprise.id_entreprise}/${Date.now()}`;
         imageUrl = await uploadImage(prodImage, path);
-        // Optional: delete old image if editing
       }
-      
+
+      // Téléversement des photos supplémentaires (galerie).
+      const uploadedExtra: string[] = [];
+      for (let i = 0; i < prodExtraImages.length; i++) {
+        const file = prodExtraImages[i];
+        const path = `produits/${entreprise.id_entreprise}/${Date.now()}-${i + 1}`;
+        const url = await uploadImage(file, path);
+        uploadedExtra.push(url);
+      }
+      // Les aperçus sans File correspondant sont les anciennes URLs déjà
+      // en ligne (conservées). On fusionne anciennes + nouvelles téléversées.
+      const existingExtra = prodExtraPreviews.slice(0, prodExtraPreviews.length - prodExtraImages.length);
+      const imagesUrl = [...existingExtra, ...uploadedExtra];
+
       const stockQuantite = Math.max(0, parseInt(prodStock, 10) || 0);
 
       const prodData = {
@@ -340,6 +358,7 @@ export default function Dashboard() {
         categorie: prodCat,
         image_url: imageUrl,
         stock_quantite: stockQuantite,
+        images_url: imagesUrl.length > 0 ? imagesUrl : [],
       };
 
       if (editingProduct && editingProduct.id_produit) {
@@ -466,9 +485,12 @@ export default function Dashboard() {
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="flex flex-col md:flex-row items-center justify-between gap-6 mb-8">
-        <div>
-          <h1 className="text-3xl font-bold">Tableau de bord</h1>
-          <p className="text-muted-foreground">Bienvenue, {entreprise.nom_entreprise}</p>
+        <div className="flex items-center gap-3">
+          <NotificationBell entreprise={entreprise} produits={produits} />
+          <div>
+            <h1 className="text-3xl font-bold">Tableau de bord</h1>
+            <p className="text-muted-foreground">Bienvenue, {entreprise.nom_entreprise}</p>
+          </div>
         </div>
         
         <div className={`flex items-center gap-4 p-4 rounded-xl shadow-sm ${isUrgent ? 'bg-destructive/10 text-destructive border border-destructive/20' : 'bg-primary/10 text-primary border border-primary/20'}`}>
@@ -803,6 +825,49 @@ export default function Dashboard() {
                   }} 
                 />
               </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Photos supplémentaires (galerie)</Label>
+              <p className="text-xs text-muted-foreground">
+                Ajoutez jusqu'à 5 photos supplémentaires. Elles s'affichent en galerie sur la page produit.
+              </p>
+              {prodExtraPreviews.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {prodExtraPreviews.map((url, i) => (
+                    <div key={i} className="relative w-20 h-20 rounded-lg overflow-hidden border">
+                      <img src={url} alt={`Photo ${i + 2}`} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        className="absolute top-0 right-0 bg-destructive text-white rounded-bl-md p-0.5"
+                        aria-label="Supprimer cette photo"
+                        onClick={() => {
+                          setProdExtraPreviews(prodExtraPreviews.filter((_, idx) => idx !== i));
+                          if (i >= prodExtraPreviews.length - prodExtraImages.length) {
+                            const fileIdx = i - (prodExtraPreviews.length - prodExtraImages.length);
+                            setProdExtraImages(prodExtraImages.filter((_, idx) => idx !== fileIdx));
+                          }
+                        }}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {prodExtraPreviews.length < 5 && (
+                <Input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files || []).slice(0, 5 - prodExtraPreviews.length);
+                    if (files.length === 0) return;
+                    setProdExtraImages([...prodExtraImages, ...files]);
+                    setProdExtraPreviews([...prodExtraPreviews, ...files.map((f) => URL.createObjectURL(f))]);
+                  }}
+                />
+              )}
             </div>
 
             <DialogFooter>

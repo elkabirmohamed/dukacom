@@ -7,6 +7,7 @@ import {
   getPendingTransactions,
   getConfig,
   updateConfig,
+  updateEntreprise,
   validateTransaction,
   refuseTransaction,
   UserDoc,
@@ -25,7 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle } from "lucide-react";
+import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle, BadgeCheck } from "lucide-react";
 import { sendRecuPaiementEmail } from "@/lib/email";
 
 export default function Admin() {
@@ -77,6 +78,24 @@ export default function Admin() {
     
     if (!loading) loadData();
   }, [userDoc, loading, setLocation, toast]);
+
+  const handleToggleVerifie = async (entId: string, currentlyVerified: boolean) => {
+    try {
+      await updateEntreprise(entId, { verifie: !currentlyVerified });
+      setEntreprises(prev => prev.map(e =>
+        e.id_entreprise === entId ? { ...e, verifie: !currentlyVerified } : e
+      ));
+      toast({
+        title: currentlyVerified ? "Badge retiré" : "Boutique vérifiée",
+        description: currentlyVerified
+          ? "Le badge « Vérifiée » n'est plus affiché publiquement."
+          : "Le badge vert « Vérifiée » est maintenant visible sur la boutique.",
+      });
+    } catch (err) {
+      console.error(err);
+      toast({ title: "Erreur", description: "Impossible de modifier le badge.", variant: "destructive" });
+    }
+  };
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -302,6 +321,7 @@ export default function Admin() {
                     <TableHead>Ville</TableHead>
                     <TableHead>Contact</TableHead>
                     <TableHead>Statut</TableHead>
+                    <TableHead>Vérifiée</TableHead>
                     <TableHead>Expiration</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -320,6 +340,18 @@ export default function Admin() {
                           <Badge variant={isExp ? "destructive" : "default"} className={!isExp ? "bg-green-500" : ""}>
                             {e.statut_abonnement}
                           </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant={e.verifie ? "default" : "outline"}
+                            size="sm"
+                            className={e.verifie ? "bg-green-600 hover:bg-green-700 text-white" : ""}
+                            onClick={() => handleToggleVerifie(e.id_entreprise!, !!e.verifie)}
+                            title={e.verifie ? "Retirer le badge Vérifiée" : "Attribuer le badge Vérifiée"}
+                          >
+                            <BadgeCheck className="w-4 h-4 mr-1" />
+                            {e.verifie ? "Oui" : "Non"}
+                          </Button>
                         </TableCell>
                         <TableCell className={daysLeft < 5 && !isExp ? "text-orange-600 font-bold" : ""}>
                           {expDate?.toLocaleDateString('fr-FR')} 

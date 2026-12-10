@@ -9,6 +9,7 @@ import {
   MessageCircle,
   Minus,
   Plus,
+  Printer,
   ShoppingBag,
   ShoppingCart,
   Store,
@@ -278,6 +279,12 @@ export default function ShopPage() {
                   </a>
                 </Button>
               )}
+              <Button variant="outline" asChild>
+                <Link href={`/boutique/${entreprise.id_entreprise}/catalogue`}>
+                  <Printer className="w-4 h-4 mr-2" />
+                  Catalogue imprimable
+                </Link>
+              </Button>
               {entreprise.email_contact && (
                 <Button variant="outline" asChild>
                   <a href={`mailto:${entreprise.email_contact}`}>

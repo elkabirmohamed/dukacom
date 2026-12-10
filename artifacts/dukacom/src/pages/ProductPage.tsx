@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useRoute } from "wouter";
 import { ArrowLeft, Loader2, MessageCircle, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -82,7 +82,28 @@ export default function ProductPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [shopUnavailable, setShopUnavailable] = useState(false);
+  const [currentImage, setCurrentImage] = useState<string>("");
   const now = useSubscriptionClock(shop ? [shop] : []);
+
+  // Galerie : image principale + photos supplémentaires.
+  const galleryImages = useMemo(() => {
+    if (!product) return [];
+    const imgs: string[] = [];
+    if (product.image_url) imgs.push(product.image_url);
+    if (product.images_url && product.images_url.length > 0) {
+      product.images_url.forEach((u) => {
+        if (u && !imgs.includes(u)) imgs.push(u);
+      });
+    }
+    return imgs;
+  }, [product]);
+
+  // Quand la galerie change, s'assurer que currentImage est valide.
+  useEffect(() => {
+    if (galleryImages.length > 0 && !galleryImages.includes(currentImage)) {
+      setCurrentImage(galleryImages[0]);
+    }
+  }, [galleryImages, currentImage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -189,17 +210,36 @@ export default function ProductPage() {
 
       <Card className="overflow-hidden">
         <div className="grid md:grid-cols-2">
-          <div className="aspect-square bg-muted">
-            {product.image_url ? (
-              <img
-                src={product.image_url}
-                alt={product.titre}
-                className="h-full w-full object-cover"
-                fetchPriority="high"
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center text-muted-foreground">
-                Image non disponible
+          <div className="flex flex-col">
+            <div className="aspect-square bg-muted">
+              {currentImage ? (
+                <img
+                  src={currentImage}
+                  alt={product.titre}
+                  className="h-full w-full object-cover"
+                  fetchPriority="high"
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center text-muted-foreground">
+                  Image non disponible
+                </div>
+              )}
+            </div>
+            {galleryImages.length > 1 && (
+              <div className="flex gap-2 p-3 overflow-x-auto bg-muted/30">
+                {galleryImages.map((img, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setCurrentImage(img)}
+                    className={`h-16 w-16 shrink-0 rounded-md overflow-hidden border-2 transition-all ${
+                      currentImage === img ? "border-primary" : "border-transparent opacity-70 hover:opacity-100"
+                    }`}
+                    aria-label={`Photo ${i + 1}`}
+                  >
+                    <img src={img} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
+                  </button>
+                ))}
               </div>
             )}
           </div>
