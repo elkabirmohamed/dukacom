@@ -1,12 +1,9 @@
-import emailjs from "@emailjs/browser";
-
-const SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID as string | undefined;
-const TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID as string | undefined;
-const PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY as string | undefined;
-
-function formatDateFr(date: Date): string {
-  return date.toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
-}
+// Envoi des reçus de paiement d'abonnement via la fonction serverless
+// /api/send-receipt (qui utilise l'API Resend côté serveur).
+//
+// Anciennement basé sur EmailJS (côté client, 3 variables + template).
+// Désormais : un seul appel POST à /api/send-receipt, qui détient la clé
+// API Resend côté serveur (RESEND_API_KEY sur Vercel).
 
 export interface RecuEmailParams {
   toEmail: string;
@@ -16,62 +13,76 @@ export interface RecuEmailParams {
   dateExpiration: Date;
 }
 
-/** Indique si EmailJS est configuré (variables d'env présentes). */
-export function isEmailjsConfigured(): boolean {
-  return Boolean(SERVICE_ID && TEMPLATE_ID && PUBLIC_KEY);
+function formatDateFr(date: Date): string {
+  return date.toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
 }
 
-/**
- * Raison pour laquelle un reçu n'a pas pu être envoyé. Permet à l'admin
- * d'afficher un message d'erreur précis plutôt qu'un échec générique.
- */
 export type RaisonEchecRecu =
-  | "non_configure"
   | "email_manquant"
-  | "erreur_envoi";
+  | "erreur_envoi"
+  | "reseau";
 
 export interface ResultatEnvoiRecu {
   envoye: boolean;
   raison?: RaisonEchecRecu;
+  detail?: string;
 }
 
 /**
- * Envoie le reçu officiel de paiement d'abonnement au commerçant via EmailJS,
- * juste après qu'un admin ait validé sa transaction MVola.
+ * Indique si l'envoi d'e-mail est « configuré ».
+ * Avec l'approche serverless, la configuration (RESEND_API_KEY) est
+ * vérifiée côté serveur à chaque appel. On renvoie donc toujours true
+ * côté client — le statut réel est indiqué par le résultat de l'envoi.
+ */
+export function isEmailjsConfigured(): boolean {
+  return true;
+}
+
+/**
+ * Envoie le reçu officiel de paiement d'abonnement au commerçant via
+ * la fonction serverless /api/send-receipt.
  *
- * Ne bloque jamais le flux de validation admin : les erreurs sont journalisées
- * mais n'interrompent pas l'activation de l'abonnement (déjà effectuée en base).
+ * Ne bloque jamais le flux de validation admin : les erreurs sont
+ * journalisées mais n'interrompent pas l'activation de l'abonnement.
  */
 export async function sendRecuPaiementEmail(params: RecuEmailParams): Promise<ResultatEnvoiRecu> {
-  if (!SERVICE_ID || !TEMPLATE_ID || !PUBLIC_KEY) {
-    console.error(
-      "EmailJS non configuré : VITE_EMAILJS_SERVICE_ID / VITE_EMAILJS_TEMPLATE_ID / VITE_EMAILJS_PUBLIC_KEY manquants dans les variables d'environnement Vercel."
-    );
-    return { envoye: false, raison: "non_configure" };
-  }
-
   if (!params.toEmail) {
-    console.warn("Aucune adresse e-mail de contact pour cette entreprise, reçu non envoyé.");
     return { envoye: false, raison: "email_manquant" };
   }
 
   try {
-    await emailjs.send(
-      SERVICE_ID,
-      TEMPLATE_ID,
-      {
-        to_email: params.toEmail,
-        nom_entreprise: params.nomEntreprise,
-        montant: params.montantKmf.toLocaleString("fr-FR"),
-        statut: "Payé / Validé",
-        date_validation: formatDateFr(params.dateValidation),
-        date_expiration: formatDateFr(params.dateExpiration),
-      },
-      { publicKey: PUBLIC_KEY }
-    );
-    return { envoye: true };
+    const response = await fetch("/api/send-receipt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        toEmail: params.toEmail,
+        nomEntreprise: params.nomEntreprise,
+        montantKmf: params.montantKmf,
+        dateValidation: formatDateFr(params.dateValidation),
+        dateExpiration: formatDateFr(params.dateExpiration),
+      }),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as {
+      success?: boolean;
+      error?: string;
+    };
+
+    if (response.ok && data.success) {
+      return { envoye: true };
+    }
+
+    return {
+      envoye: false,
+      raison: "erreur_envoi",
+      detail: data.error || `Réponse HTTP ${response.status}`,
+    };
   } catch (err) {
     console.error("Échec de l'envoi du reçu par e-mail :", err);
-    return { envoye: false, raison: "erreur_envoi" };
+    return {
+      envoye: false,
+      raison: "reseau",
+      detail: err instanceof Error ? err.message : "erreur réseau",
+    };
   }
 }

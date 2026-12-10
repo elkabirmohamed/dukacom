@@ -26,7 +26,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle } from "lucide-react";
-import { sendRecuPaiementEmail, isEmailjsConfigured } from "@/lib/email";
+import { sendRecuPaiementEmail } from "@/lib/email";
 
 export default function Admin() {
   const { userDoc, loading } = useAuth();
@@ -131,14 +131,17 @@ export default function Admin() {
         }).then(result => {
           if (result.envoye) {
             toast({ title: "Reçu envoyé", description: `Un e-mail de confirmation a été envoyé à ${ent.email_contact}.` });
-          } else if (result.raison === "non_configure") {
+          } else if (result.raison === "email_manquant") {
+            toast({ title: "Reçu non envoyé", description: "Aucune adresse e-mail renseignée pour cette entreprise.", variant: "destructive" });
+          } else {
+            // erreur_envoi ou reseau — le détail vient de la fonction serverless
             toast({
-              title: "Reçu non envoyé — EmailJS non configuré",
-              description: "Abonnement actif, mais aucune variable VITE_EMAILJS_* sur Vercel. Ajoutez VITE_EMAILJS_SERVICE_ID, VITE_EMAILJS_TEMPLATE_ID et VITE_EMAILJS_PUBLIC_KEY dans Vercel → Settings → Environment Variables.",
+              title: "Reçu non envoyé",
+              description: result.detail
+                ? `${result.detail} — l'abonnement reste actif.`
+                : `L'e-mail n'a pas pu être envoyé à ${ent.email_contact}. Vérifiez RESEND_API_KEY sur Vercel.`,
               variant: "destructive",
             });
-          } else if (result.raison === "erreur_envoi") {
-            toast({ title: "Reçu non envoyé", description: `L'e-mail n'a pas pu être envoyé à ${ent.email_contact} (erreur EmailJS). Vérifiez la clé publique et le template.`, variant: "destructive" });
           }
         });
       }
@@ -357,39 +360,32 @@ export default function Admin() {
               </form>
             </Card>
 
-            {/* Statut EmailJS pour l'envoi des reçus */}
+            {/* Statut envoi des reçus (Resend via /api/send-receipt) */}
             <Card className="max-w-xl mt-6">
               <CardHeader>
                 <CardTitle className="text-lg">Envoi des reçus par e-mail</CardTitle>
                 <CardDescription>
-                  Statut du service EmailJS utilisé pour envoyer le reçu de paiement aux commerçants après validation d’une transaction MVola.
+                  Service Resend via la fonction serverless /api/send-receipt. Le reçu est envoyé automatiquement au commerçant après chaque validation de paiement MVola.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3">
-                {isEmailjsConfigured() ? (
-                  <div className="flex items-center gap-2 text-sm">
-                    <CheckCircle className="w-5 h-5 text-green-600" />
-                    <span>EmailJS configuré — les reçus sont envoyés automatiquement à chaque validation.</span>
-                  </div>
-                ) : (
-                  <div className="space-y-2 text-sm">
-                    <div className="flex items-center gap-2">
-                      <XCircle className="w-5 h-5 text-destructive" />
-                      <span className="font-medium">EmailJS NON configuré</span>
-                    </div>
-                    <p className="text-muted-foreground">
-                      Aucun reçu n’est envoyé. Pour activer l’envoi, ajoutez ces 3 variables dans Vercel → Settings → Environment Variables :
-                    </p>
-                    <ul className="list-disc pl-5 text-muted-foreground space-y-0.5">
-                      <li><code className="text-foreground">VITE_EMAILJS_SERVICE_ID</code></li>
-                      <li><code className="text-foreground">VITE_EMAILJS_TEMPLATE_ID</code></li>
-                      <li><code className="text-foreground">VITE_EMAILJS_PUBLIC_KEY</code></li>
-                    </ul>
-                    <p className="text-muted-foreground">
-                      Créez le template sur https://dashboard.emailjs.com en collant le HTML du fichier <code className="text-foreground">emailjs-template-recu.html</code> du dépôt.
-                    </p>
-                  </div>
-                )}
+              <CardContent className="space-y-3 text-sm">
+                <div className="flex items-center gap-2">
+                  <CheckCircle className="w-5 h-5 text-green-600" />
+                  <span>La fonction serverless est en place. Pour que les e-mails partent réellement, ajoutez la variable d'environnement <code className="text-foreground bg-muted px-1.5 py-0.5 rounded">RESEND_API_KEY</code> sur Vercel.</span>
+                </div>
+                <div className="rounded-lg bg-muted p-3 text-xs space-y-1">
+                  <p className="font-medium text-foreground">Configuration (une seule fois) :</p>
+                  <ol className="list-decimal pl-4 text-muted-foreground space-y-1">
+                    <li>Créez un compte gratuit sur <a href="https://resend.com" target="_blank" rel="noreferrer" className="text-primary underline">resend.com</a> (100 e-mails/jour offerts).</li>
+                    <li>Dashboard → API Keys → Create API Key → copiez la clé (commence par <code>re_</code>).</li>
+                    <li>Vercel → dukacom → Settings → Environment Variables → ajoutez <code>RESEND_API_KEY</code> = votre clé.</li>
+                    <li>(Optionnel) Ajoutez <code>RESEND_FROM</code> = <code>DukaCom &lt;reception@votre-domaine.com&gt;</code> après avoir vérifié votre domaine dans Resend. Sans ça, l'envoi de test utilise <code>onboarding@resend.dev</code>.</li>
+                    <li>Redéployez (n'importe quel push, ou bouton « Redeploy »).</li>
+                  </ol>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Le template HTML du reçu est déjà intégré dans la fonction serverless — aucun template à créer dans un dashboard externe.
+                </p>
               </CardContent>
             </Card>
           </TabsContent>
