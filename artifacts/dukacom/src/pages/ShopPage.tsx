@@ -200,19 +200,26 @@ export default function ShopPage() {
 
   const handleCommanderPanierWhatsApp = async () => {
     if (!entreprise?.whatsapp_num || lignesPanier.length === 0) return;
-    // URL de fallback (wa.me texte avec liens photos dans le message).
     const fallbackUrl = buildCartOrderWhatsAppUrl(
       entreprise.whatsapp_num,
       lignesPanier,
       entreprise.nom_entreprise,
     );
-    // Texte du message pour le partage avec photos jointes (sans liens).
     const texte = buildCartOrderMessage(lignesPanier, entreprise.nom_entreprise);
-    // Images à attacher (une par produit, limité à 6 côté helper).
     const images = lignesPanier
       .filter((l) => l.produit.image_url)
       .map((l) => ({ url: l.produit.image_url, nom: l.produit.titre }));
-    await partagerAvecPhotos({ texte, images, fallbackUrl });
+    toast({ title: "Préparation de la commande…", description: "Récupération des photos des produits." });
+    const statut = await partagerAvecPhotos({ texte, images, fallbackUrl });
+    if (statut === "partage-avec-photos") {
+      toast({ title: "Commande envoyée", description: "Les photos sont jointes dans WhatsApp." });
+    } else if (statut === "annule") {
+      // L'utilisateur a fermé la feuille : pas de toast.
+    } else if (statut === "partage-texte-seul") {
+      toast({ title: "Commande envoyée (texte)", description: "Les photos n'ont pas pu être jointes — le texte a été partagé." });
+    } else {
+      toast({ title: "Lien WhatsApp ouvert", description: "Photos non supportées sur cet appareil — liens dans le message." });
+    }
   };
 
   const handleCommanderUniteWhatsApp = async (produit: ProduitDoc) => {
@@ -221,7 +228,12 @@ export default function ShopPage() {
     const prix = produit.prix_kmf.toLocaleString("fr-FR");
     const texte = `Bonjour, je souhaite commander : ${produit.titre} (${prix} KMF).\n\nVoir le produit : ${DUKACOM_SITE_URL}/produit/${encodeURIComponent(produit.id_produit ?? "")}`;
     const images = produit.image_url ? [{ url: produit.image_url, nom: produit.titre }] : [];
-    await partagerAvecPhotos({ texte, images, fallbackUrl });
+    const statut = await partagerAvecPhotos({ texte, images, fallbackUrl });
+    if (statut === "partage-avec-photos") {
+      toast({ title: "Commande envoyée", description: "La photo est jointe dans WhatsApp." });
+    } else if (statut === "fallback-wa-me") {
+      toast({ title: "Lien WhatsApp ouvert", description: "Photo non supportée sur cet appareil — lien dans le message." });
+    }
   };
 
   if (loading) {

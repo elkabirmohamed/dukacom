@@ -2,17 +2,19 @@
 // attachées (pas seulement des liens), via l'API Web Share du navigateur.
 //
 // Limitation de WhatsApp : les liens wa.me/?text=... ne supportent que du
-// texte — impossible d'y attacher des images. Pour envoyer de vraies photos,
-// on utilise navigator.share({ files }) qui ouvre la feuille de partage
-// native du téléphone (WhatsApp, Telegram...) avec les images jointes.
+// texte. Pour envoyer de vraies photos, on utilise navigator.share({ files })
+// qui ouvre la feuille de partage native (WhatsApp...) avec les images jointes.
 //
-// Compatibilité :
-//   - Chrome Android (mobile) : navigator.share + files OK
-//   - Safari iOS 15+ : navigator.share + files OK
-//   - Navigateurs desktop / anciens : non supporté → fallback wa.me texte
+// Compatibilité : Chrome Android 76+, Safari iOS 15+. Desktop : non supporté
+// → fallback wa.me texte.
 //
-// Fallback : si le partage avec fichiers échoue (CORS, navigateur, etc.),
-// on ouvre le lien wa.me classique avec les URL des photos dans le texte.
+// Robustesse :
+//   - Pas de pré-check canShare({files:[]}) (bogué sur certains navigateurs
+//     avec un tableau vide). On essaye navigator.share directement.
+//   - Fetch des images en parallèle avec timeout de 4 s pour préserver le
+//     « user gesture » requis par navigator.share.
+//   - Si le partage échoue (non supporté, erreur, annulation), fallback
+//     sur le lien wa.me texte (avec les URL des photos dans le texte).
 
 interface ImageAPartager {
   url: string;
@@ -20,17 +22,17 @@ interface ImageAPartager {
 }
 
 interface OptionsPartage {
-  // Texte du message WhatsApp (sans les liens de photos — elles sont jointes).
   texte: string;
-  // Images à attacher (URL distantes, ex: Cloudinary).
   images: ImageAPartager[];
-  // URL wa.me de secours si le partage avec fichiers n'est pas supporté
-  // (doit déjà contenir les liens des photos dans le texte).
   fallbackUrl: string;
 }
 
-// Déclarations minimales pour navigator.share / canShare avec fichiers
-// (présentes dans les TS lib récents, mais on assure le coup).
+type StatutPartage =
+  | "partage-avec-photos"   // navigator.share avec fichiers réussi
+  | "partage-texte-seul"    // navigator.share texte seul (pas de photos)
+  | "fallback-wa-me"        // fallback sur le lien wa.me
+  | "annule";               // l'utilisateur a annulé la feuille de partage
+
 interface ShareData {
   text?: string;
   title?: string;
@@ -42,74 +44,92 @@ interface NavigatorAvecShare {
   share?(data?: ShareData): Promise<void>;
 }
 
-/**
- * Tente de partager la commande avec les photos réellement attachées.
- * Renvoie true si le partage natif a été utilisé, false si on est tombé
- * sur le fallback wa.me.
- */
-export async function partagerAvecPhotos(opts: OptionsPartage): Promise<boolean> {
-  const nav = navigator as NavigatorAvecShare;
-
-  // Vérifie que le navigateur supporte le partage avec fichiers.
-  const supporteFichiers =
-    typeof nav.canShare === "function" &&
-    typeof nav.share === "function" &&
-    nav.canShare({ files: [] });
-
-  if (!supporteFichiers) {
-    window.open(opts.fallbackUrl, "_blank", "noopener,noreferrer");
-    return false;
-  }
-
-  // Télécharge les images (Blob) — limité à 6 pour éviter un délai trop long.
-  // Les images Cloudinary supportent CORS, donc fetch + blob() fonctionne.
-  const images = opts.images.slice(0, 6);
-  const fichiers: File[] = [];
-  for (const img of images) {
-    try {
-      const res = await fetch(img.url, { mode: "cors" });
-      if (!res.ok) continue;
-      const blob = await res.blob();
-      // Devine l'extension depuis le type MIME.
-      const ext = blob.type.includes("png") ? "png" : blob.type.includes("webp") ? "webp" : "jpg";
-      const nomFichier = `${img.nom.replace(/[^a-z0-9-]+/gi, "-").toLowerCase() || "produit"}.${ext}`;
-      fichiers.push(new File([blob], nomFichier, { type: blob.type || "image/jpeg" }));
-    } catch {
-      // CORS ou réseau : on ignore cette image, on continue.
-    }
-  }
-
-  // Si aucune image n'a pu être téléchargée, on fallback sur le texte.
-  if (fichiers.length === 0) {
-    window.open(opts.fallbackUrl, "_blank", "noopener,noreferrer");
-    return false;
-  }
-
+/** Télécharge une image distante en Blob, avec timeout. */
+async function fetchImageBlob(url: string, timeoutMs: number): Promise<Blob | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    await nav.share!({ text: opts.texte, files: fichiers });
-    return true;
-  } catch (err) {
-    // L'utilisateur a annulé la feuille de partage, ou une erreur est survenue.
-    // Si c'est un AbortError (annulation), on ne fallback pas — l'utilisateur
-    // a exprès fermé la feuille.
-    if (err instanceof Error && err.name === "AbortError") {
-      return true;
-    }
-    // Sinon, on fallback sur le lien texte.
-    window.open(opts.fallbackUrl, "_blank", "noopener,noreferrer");
-    return false;
+    const res = await fetch(url, { mode: "cors", signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.blob();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 /**
- * Indique si le navigateur courant supporte le partage avec fichiers.
- * Utile pour adapter l'UI (ex: libellé du bouton).
+ * Partage la commande. Retourne un statut pour que l'appelant puisse
+ * afficher un toast approprié.
  */
-export function supportePartageAvecPhotos(): boolean {
+export async function partagerAvecPhotos(opts: OptionsPartage): Promise<StatutPartage> {
   const nav = navigator as NavigatorAvecShare;
-  return (
-    typeof nav.canShare === "function" &&
-    typeof nav.share === "function" &&
-    nav.canShare({ files: [] })
+
+  // Si le navigateur ne supporte pas du tout navigator.share (desktop),
+  // on fallback directement sur le lien wa.me texte.
+  if (typeof nav.share !== "function") {
+    window.open(opts.fallbackUrl, "_blank", "noopener,noreferrer");
+    return "fallback-wa-me";
+  }
+
+  // Télécharge les images en parallèle (max 6, timeout 4 s par image)
+  // pour rester dans la fenêtre du user gesture (~5 s sur Chrome).
+  const images = opts.images.slice(0, 6);
+  const blobs = await Promise.all(
+    images.map((img) => fetchImageBlob(img.url, 4000)),
   );
+
+  const fichiers: File[] = [];
+  blobs.forEach((blob, i) => {
+    if (!blob) return;
+    const ext = blob.type.includes("png") ? "png" : blob.type.includes("webp") ? "webp" : "jpg";
+    const nomFichier = `${images[i].nom.replace(/[^a-z0-9-]+/gi, "-").toLowerCase().slice(0, 40) || "produit"}.${ext}`;
+    try {
+      fichiers.push(new File([blob], nomFichier, { type: blob.type || "image/jpeg" }));
+    } catch {
+      // ignore
+    }
+  });
+
+  // Tentative de partage avec fichiers (sans pré-check canShare qui est
+  // bogué avec un tableau vide sur certains navigateurs).
+  if (fichiers.length > 0) {
+    try {
+      // Vérifie canShare avec de VRAIS fichiers si la fonction existe.
+      if (typeof nav.canShare === "function" && !nav.canShare({ files: fichiers })) {
+        // canShare dit non → essayons quand même le partage texte seul.
+        throw new Error("canShare false");
+      }
+      await nav.share!({ text: opts.texte, files: fichiers });
+      return "partage-avec-photos";
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return "annule";
+      }
+      // continue vers fallback ci-dessous
+    }
+  }
+
+  // Fallback : partager le texte seul (sans fichiers) si navigator.share
+  // existe, sinon ouvrir le lien wa.me.
+  try {
+    await nav.share!({ text: opts.texte });
+    return "partage-texte-seul";
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      return "annule";
+    }
+    // Dernier recours : ouvrir le lien wa.me avec le texte + liens photos.
+    window.open(opts.fallbackUrl, "_blank", "noopener,noreferrer");
+    return "fallback-wa-me";
+  }
+}
+
+/**
+ * Indique si le navigateur courant supporte navigator.share (texte).
+ * Utile pour adapter l'UI.
+ */
+export function supportePartage(): boolean {
+  return typeof (navigator as NavigatorAvecShare).share === "function";
 }

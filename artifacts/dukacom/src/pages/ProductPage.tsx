@@ -15,6 +15,7 @@ import { partagerAvecPhotos } from "@/lib/partage-images";
 import { useSubscriptionClock } from "@/hooks/use-subscription-clock";
 import SubscriptionUnavailable from "@/components/SubscriptionUnavailable";
 import ShareButtons from "@/components/shop/ShareButtons";
+import { useToast } from "@/hooks/use-toast";
 
 function useProductMetadata(product: ProduitDoc | null) {
   useEffect(() => {
@@ -78,6 +79,7 @@ function useProductMetadata(product: ProduitDoc | null) {
 
 export default function ProductPage() {
   const [, params] = useRoute("/produit/:id");
+  const { toast } = useToast();
   const [product, setProduct] = useState<ProduitDoc | null>(null);
   const [shop, setShop] = useState<EntrepriseDoc | null>(null);
   const [loading, setLoading] = useState(true);
@@ -200,7 +202,12 @@ export default function ProductPage() {
     const prix = product.prix_kmf.toLocaleString("fr-FR");
     const texte = `Bonjour, je souhaite commander : ${product.titre} (${prix} KMF).\n\nVoir le produit : ${DUKACOM_SITE_URL}/produit/${encodeURIComponent(product.id_produit ?? "")}`;
     const images = product.image_url ? [{ url: product.image_url, nom: product.titre }] : [];
-    await partagerAvecPhotos({ texte, images, fallbackUrl });
+    const statut = await partagerAvecPhotos({ texte, images, fallbackUrl });
+    if (statut === "partage-avec-photos") {
+      toast({ title: "Commande envoyée", description: "La photo est jointe dans WhatsApp." });
+    } else if (statut === "fallback-wa-me") {
+      toast({ title: "Lien WhatsApp ouvert", description: "Photo non supportée sur cet appareil — lien dans le message." });
+    }
   };
 
   return (
