@@ -480,6 +480,35 @@ export default function VentesComptabilite({ entreprise, produits, onStockChange
     toast({ title: "Export CSV prêt", description: `${ventesFiltrees.length} vente(s) exportée(s).` });
   };
 
+  // Groupes de factures consolidées : regroupe les ventes par
+  // (nom_client, jour) pour éviter plusieurs factures pour un même
+  // client le même jour. Un groupe avec > 1 vente devient une facture
+  // groupée ; une vente seule garde sa facture individuelle.
+  const factursGroupes = useMemo(() => {
+    const map = new Map<string, VenteDoc[]>();
+    ventesFiltrees.forEach((v) => {
+      const ms = v.date_vente?.toMillis?.() ?? v.date_saisie?.toMillis?.() ?? 0;
+      const jour = ms ? new Date(ms).toISOString().slice(0, 10) : "inconnu";
+      const client = (v.nom_client || "Client").trim().toLowerCase();
+      const key = `${client}|${jour}`;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(v);
+    });
+    return Array.from(map.entries())
+      .map(([key, vs]) => {
+        const [clientKey, jour] = key.split("|");
+        return {
+          client: vs[0].nom_client || "Client",
+          jour,
+          ventes: vs,
+          ids: vs.map((x) => x.id_vente!).filter(Boolean),
+          total: vs.reduce((s, v) => s + v.prix_unitaire_kmf * v.quantite, 0),
+        };
+      })
+      .filter((g) => g.ventes.length > 1)
+      .sort((a, b) => (a.jour < b.jour ? 1 : -1));
+  }, [ventesFiltrees]);
+
   return (
     <div className="space-y-6">
       {/* KPIs */}
@@ -616,6 +645,47 @@ export default function VentesComptabilite({ entreprise, produits, onStockChange
           )}
         </CardContent>
       </Card>
+
+      {/* Factures groupées du jour : une seule facture par client par jour */}
+      {factursGroupes.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <FileText className="h-5 w-5 text-primary" />
+              Factures groupées
+            </CardTitle>
+            <CardDescription>
+              Plusieurs ventes au même client le même jour = une seule facture consolidée. Évite les doublons.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {factursGroupes.map((g) => {
+              const dateFr = g.jour === "inconnu"
+                ? "Date inconnue"
+                : new Date(g.jour).toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
+              return (
+                <div
+                  key={`${g.client}-${g.jour}`}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm">{g.client}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {dateFr} · {g.ventes.length} articles · Total {KMF(g.total)} KMF
+                    </p>
+                  </div>
+                  <Button asChild size="sm">
+                    <a href={`/factures?ids=${g.ids.join(",")}`} target="_blank" rel="noreferrer">
+                      <FileText className="w-4 h-4 mr-1.5" />
+                      Facture groupée
+                    </a>
+                  </Button>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Filtres + liste */}
       <Card>

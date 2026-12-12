@@ -26,6 +26,7 @@ const Faq = lazy(() => import('@/pages/Faq'));
 const Cgu = lazy(() => import('@/pages/Cgu'));
 const Confidentialite = lazy(() => import('@/pages/Confidentialite'));
 const FacturePage = lazy(() => import('@/pages/FacturePage'));
+const FacturesGroupeesPage = lazy(() => import('@/pages/FacturesGroupeesPage'));
 
 const queryClient = new QueryClient();
 
@@ -48,6 +49,7 @@ function Router() {
         <Route path="/boutique/:id" component={ShopPage} />
         <Route path="/boutique/:id/catalogue" component={CataloguePrint} />
         <Route path="/facture/:id" component={FacturePage} />
+        <Route path="/factures" component={FacturesGroupeesPage} />
         <Route path="/produit/:id" component={ProductPage} />
         <Route path="/connexion" component={Login} />
         <Route path="/inscription" component={Register} />

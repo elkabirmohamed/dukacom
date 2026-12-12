@@ -11,6 +11,7 @@ import {
   Minus,
   Plus,
   Printer,
+  Search,
   ShoppingBag,
   ShoppingCart,
   Store,
@@ -21,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -63,6 +65,8 @@ export default function ShopPage() {
   // Panier : map productId → quantité
   const [panier, setPanier] = useState<Record<string, number>>({});
   const [isCartOpen, setIsCartOpen] = useState(false);
+  // Recherche interne à la boutique (filtre par nom dans les rayons)
+  const [rechercheBoutique, setRechercheBoutique] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -166,6 +170,31 @@ export default function ShopPage() {
     (s, l) => s + l.produit.prix_kmf * l.quantite,
     0,
   );
+
+  // Produits filtrés par la recherche interne, puis groupés par rayon.
+  // Rayon = champ `rayon` du produit, fallback sur `categorie`, fallback "Divers".
+  const rayonsGroupes = useMemo(() => {
+    const q = rechercheBoutique.trim().toLocaleLowerCase("fr");
+    const filtres = q
+      ? produits.filter((p) =>
+          [p.titre, p.description, p.rayon || "", p.categorie || ""]
+            .join(" ")
+            .toLocaleLowerCase("fr")
+            .includes(q),
+        )
+      : produits;
+
+    const groupes: Record<string, typeof produits> = {};
+    filtres.forEach((p) => {
+      const rayon = (p.rayon || p.categorie || "Divers").trim() || "Divers";
+      if (!groupes[rayon]) groupes[rayon] = [];
+      groupes[rayon].push(p);
+    });
+    // Trie les rayons par ordre alphabétique français.
+    return Object.entries(groupes)
+      .map(([nom, prods]) => ({ nom, prods }))
+      .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  }, [produits, rechercheBoutique]);
 
   const handleCommanderPanierWhatsApp = () => {
     if (!entreprise?.whatsapp_num || lignesPanier.length === 0) return;
@@ -315,13 +344,26 @@ export default function ShopPage() {
           </CardContent>
         </Card>
 
-        <div className="flex items-end justify-between gap-4 mb-5">
+        <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 mb-5">
           <div>
             <h2 className="text-2xl font-bold">Catalogue de la boutique</h2>
             <p className="text-muted-foreground">
-              {produits.length} produit{produits.length === 1 ? "" : "s"} disponible{produits.length === 1 ? "" : "s"} — sélectionnez plusieurs articles et commandez en une fois sur WhatsApp.
+              {produits.length} produit{produits.length === 1 ? "" : "s"} disponible{produits.length === 1 ? "" : "s"}{rayonsGroupes.length > 1 ? ` · ${rayonsGroupes.length} rayons` : ""} — sélectionnez plusieurs articles et commandez en une fois sur WhatsApp.
             </p>
           </div>
+          {/* Mini recherche interne à la boutique */}
+          {produits.length > 0 && (
+            <div className="relative w-full sm:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={rechercheBoutique}
+                onChange={(e) => setRechercheBoutique(e.target.value)}
+                placeholder="Rechercher dans la boutique…"
+                className="pl-9"
+                aria-label="Rechercher dans la boutique"
+              />
+            </div>
+          )}
         </div>
 
         {produits.length === 0 ? (
@@ -331,99 +373,120 @@ export default function ShopPage() {
               <p>Cette boutique n’a pas encore ajouté de produits.</p>
             </CardContent>
           </Card>
+        ) : rayonsGroupes.length === 0 ? (
+          <Card>
+            <CardContent className="py-16 text-center text-muted-foreground">
+              <Search className="w-10 h-10 mx-auto mb-3 opacity-30" />
+              <p className="font-medium text-foreground">Aucun produit ne correspond à « {rechercheBoutique} »</p>
+              <Button variant="outline" className="mt-4" onClick={() => setRechercheBoutique("")}>
+                Effacer la recherche
+              </Button>
+            </CardContent>
+          </Card>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 pb-28">
-            {produits.map((produit) => {
-              const inCart = produit.id_produit ? (panier[produit.id_produit] || 0) : 0;
-              return (
-                <Card key={produit.id_produit} className="overflow-hidden flex flex-col">
-                  <div className="aspect-square bg-muted">
-                    <img
-                      src={produit.image_url}
-                      alt={produit.titre}
-                      className="w-full h-full object-cover"
-                      loading="lazy"
-                    />
-                  </div>
-                  <CardHeader className="p-4 pb-2">
-                    <div className="flex items-start justify-between gap-3">
-                      <h3 className="font-semibold line-clamp-2">{produit.titre}</h3>
-                      <span className="font-bold text-primary whitespace-nowrap">
-                        {KMF(produit.prix_kmf)} KMF
-                      </span>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="p-4 pt-0 flex-1 flex flex-col">
-                    <p className="text-sm text-muted-foreground line-clamp-3 mb-4">
-                      {produit.description}
-                    </p>
-                    {produit.categorie && (
-                      <span className="inline-block self-start px-2 py-1 bg-secondary text-secondary-foreground text-xs rounded-md mb-4">
-                        {produit.categorie}
-                      </span>
-                    )}
-                    {inCart > 0 ? (
-                      <div className="mt-auto space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <Button
-                            variant="outline"
-                            size="icon"
-                            className="h-9 w-9"
-                            aria-label={`Retirer une ${produit.titre} du panier`}
-                            onClick={() => produit.id_produit && setQty(produit.id_produit, inCart - 1)}
-                          >
-                            <Minus className="h-4 w-4" />
-                          </Button>
-                          <Badge variant="secondary" className="text-sm">
-                            {inCart} dans le panier
-                          </Badge>
-                          <Button
-                            variant="outline"
-                            size="icon"
-                            className="h-9 w-9"
-                            aria-label={`Ajouter une ${produit.titre} au panier`}
-                            onClick={() => setQty(produit.id_produit!, inCart + 1)}
-                          >
-                            <Plus className="h-4 w-4" />
-                          </Button>
+          <div className="space-y-10 pb-28">
+            {rayonsGroupes.map(({ nom, prods }) => (
+              <section key={nom}>
+                <div className="flex items-center gap-2 mb-4">
+                  <Tag className="h-5 w-5 text-primary" />
+                  <h3 className="text-xl font-bold">{nom}</h3>
+                  <span className="text-sm text-muted-foreground">({prods.length})</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                  {prods.map((produit) => {
+                    const inCart = produit.id_produit ? (panier[produit.id_produit] || 0) : 0;
+                    return (
+                      <Card key={produit.id_produit} className="overflow-hidden flex flex-col">
+                        <div className="aspect-square bg-muted">
+                          <img
+                            src={produit.image_url}
+                            alt={produit.titre}
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
                         </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="w-full text-muted-foreground"
-                          onClick={() => produit.id_produit && handleCommanderUniteWhatsApp(produit)}
-                          disabled={!entreprise.whatsapp_num}
-                        >
-                          <MessageCircle className="w-4 h-4 mr-2" />
-                          Commander juste celui-ci
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="mt-auto flex flex-col gap-2">
-                        <Button
-                          className="w-full bg-[hsl(var(--whatsapp))] hover:bg-[hsl(var(--whatsapp))/0.9] text-white"
-                          onClick={() => addToCart(produit)}
-                          disabled={!entreprise.whatsapp_num}
-                        >
-                          <ShoppingCart className="w-4 h-4 mr-2" />
-                          Ajouter au panier
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="w-full text-muted-foreground"
-                          onClick={() => handleCommanderUniteWhatsApp(produit)}
-                          disabled={!entreprise.whatsapp_num}
-                        >
-                          <MessageCircle className="w-4 h-4 mr-2" />
-                          Commander juste celui-ci
-                        </Button>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            })}
+                        <CardHeader className="p-4 pb-2">
+                          <div className="flex items-start justify-between gap-3">
+                            <h3 className="font-semibold line-clamp-2">{produit.titre}</h3>
+                            <span className="font-bold text-primary whitespace-nowrap">
+                              {KMF(produit.prix_kmf)} KMF
+                            </span>
+                          </div>
+                        </CardHeader>
+                        <CardContent className="p-4 pt-0 flex-1 flex flex-col">
+                          <p className="text-sm text-muted-foreground line-clamp-3 mb-4">
+                            {produit.description}
+                          </p>
+                          {produit.categorie && (
+                            <span className="inline-block self-start px-2 py-1 bg-secondary text-secondary-foreground text-xs rounded-md mb-4">
+                              {produit.categorie}
+                            </span>
+                          )}
+                          {inCart > 0 ? (
+                            <div className="mt-auto space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  className="h-9 w-9"
+                                  aria-label={`Retirer une ${produit.titre} du panier`}
+                                  onClick={() => produit.id_produit && setQty(produit.id_produit, inCart - 1)}
+                                >
+                                  <Minus className="h-4 w-4" />
+                                </Button>
+                                <Badge variant="secondary" className="text-sm">
+                                  {inCart} dans le panier
+                                </Badge>
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  className="h-9 w-9"
+                                  aria-label={`Ajouter une ${produit.titre} au panier`}
+                                  onClick={() => setQty(produit.id_produit!, inCart + 1)}
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </Button>
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="w-full text-muted-foreground"
+                                onClick={() => produit.id_produit && handleCommanderUniteWhatsApp(produit)}
+                                disabled={!entreprise.whatsapp_num}
+                              >
+                                <MessageCircle className="w-4 h-4 mr-2" />
+                                Commander juste celui-ci
+                              </Button>
+                            </div>
+                          ) : (
+                            <div className="mt-auto flex flex-col gap-2">
+                              <Button
+                                className="w-full bg-[hsl(var(--whatsapp))] hover:bg-[hsl(var(--whatsapp))/0.9] text-white"
+                                onClick={() => addToCart(produit)}
+                                disabled={!entreprise.whatsapp_num}
+                              >
+                                <ShoppingCart className="w-4 h-4 mr-2" />
+                                Ajouter au panier
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="w-full text-muted-foreground"
+                                onClick={() => handleCommanderUniteWhatsApp(produit)}
+                                disabled={!entreprise.whatsapp_num}
+                              >
+                                <MessageCircle className="w-4 h-4 mr-2" />
+                                Commander juste celui-ci
+                              </Button>
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           </div>
         )}
 

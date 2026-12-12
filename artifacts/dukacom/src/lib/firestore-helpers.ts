@@ -79,6 +79,11 @@ export interface ProduitDoc {
   // prix_gros_kmf au lieu du prix_kmf normal.
   prix_gros_kmf?: number;
   seuil_gros?: number;
+  // Rayon dans la boutique (ex: « Boissons », « Maillots », « Épicerie »).
+  // Permet aux vendeurs — notamment supermarchés et grandes boutiques —
+  // d'organiser leurs produits en sections. Affiché et regroupé sur la
+  // page boutique. Si non renseigné, le produit apparaît dans « Divers ».
+  rayon?: string;
 }
 
 export interface TransactionDoc {

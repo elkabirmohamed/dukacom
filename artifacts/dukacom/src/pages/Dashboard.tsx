@@ -64,6 +64,7 @@ export default function Dashboard() {
   const [prodCat, setProdCat] = useState("");
   const [prodStock, setProdStock] = useState("0");
   const [prodQuantiteMin, setProdQuantiteMin] = useState("1");
+  const [prodRayon, setProdRayon] = useState("");
   const [prodImage, setProdImage] = useState<File | null>(null);
   const [prodImagePreview, setProdImagePreview] = useState("");
   const [prodExtraImages, setProdExtraImages] = useState<File[]>([]);
@@ -306,6 +307,7 @@ export default function Dashboard() {
           ? String(product.quantite_min_commande)
           : "1"
       );
+      setProdRayon(product.rayon || "");
       setProdImagePreview(product.image_url);
       setProdExtraPreviews(product.images_url || []);
     } else {
@@ -316,6 +318,7 @@ export default function Dashboard() {
       setProdCat(entreprise?.categorie || "");
       setProdStock("0");
       setProdQuantiteMin("1");
+      setProdRayon("");
       setProdImagePreview("");
       setProdExtraPreviews([]);
     }
@@ -357,6 +360,7 @@ export default function Dashboard() {
 
       const stockQuantite = Math.max(0, parseInt(prodStock, 10) || 0);
       const quantiteMinCommande = Math.max(1, parseInt(prodQuantiteMin, 10) || 1);
+      const rayon = prodRayon.trim();
 
       const prodData = {
         id_entreprise_fk: entreprise.id_entreprise,
@@ -367,6 +371,7 @@ export default function Dashboard() {
         image_url: imageUrl,
         stock_quantite: stockQuantite,
         quantite_min_commande: quantiteMinCommande,
+        rayon: rayon || undefined,
         images_url: imagesUrl.length > 0 ? imagesUrl : [],
       };
 
@@ -820,6 +825,24 @@ export default function Dashboard() {
                     {CATEGORIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="rayon">Rayon dans la boutique</Label>
+                <Input
+                  id="rayon"
+                  list="rayons-list"
+                  value={prodRayon}
+                  onChange={(e) => setProdRayon(e.target.value)}
+                  placeholder="Ex : Boissons, Maillots, Épicerie…"
+                />
+                <datalist id="rayons-list">
+                  {Array.from(new Set(produits.map(p => p.rayon).filter(Boolean) as string[])).map(r => (
+                    <option key={r} value={r} />
+                  ))}
+                </datalist>
+                <p className="text-xs text-muted-foreground">
+                  Organisez vos produits en sections (rayons) sur votre page boutique — utile pour supermarchés et grandes boutiques.
+                </p>
               </div>
             </div>
 

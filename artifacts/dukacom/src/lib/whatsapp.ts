@@ -52,12 +52,18 @@ export function buildCartOrderWhatsAppUrl(
       ? `Bonjour ${shopName}, je souhaite commander :\n\n`
       : "Bonjour, je souhaite commander :\n\n";
 
-  // Détail des lignes
+  // Détail des lignes — chaque produit est suivi du lien de sa photo
+  // pour que le vendeur puisse identifier visuellement chaque article
+  // (WhatsApp génère un aperçu de l'image quand le lien est cliqué).
   const detail = lignesValides
     .map((l) => {
       const prixUnit = l.produit.prix_kmf.toLocaleString("fr-FR");
       const totalLigne = (l.produit.prix_kmf * l.quantite).toLocaleString("fr-FR");
-      return `• ${l.produit.titre} — ${prixUnit} KMF × ${l.quantite} = ${totalLigne} KMF`;
+      const ligne = `• ${l.produit.titre} — ${prixUnit} KMF × ${l.quantite} = ${totalLigne} KMF`;
+      const photo = l.produit.image_url
+        ? `\n  Photo : ${l.produit.image_url}`
+        : "";
+      return ligne + photo;
     })
     .join("\n");
 
