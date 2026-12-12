@@ -29,6 +29,39 @@ export interface LignePanier {
 }
 
 /**
+ * Construit le TEXTE du message de commande panier (sans les liens des
+ * photos), utilisé quand les vraies photos sont jointes via Web Share.
+ * Même structure que buildCartOrderWhatsAppUrl mais sans les URL photos.
+ */
+export function buildCartOrderMessage(
+  lignes: LignePanier[],
+  shopName?: string,
+): string {
+  const lignesValides = lignes.filter((l) => l.produit && l.quantite > 0);
+  const intro = shopName
+    ? `Bonjour ${shopName}, je souhaite commander :\n\n`
+    : "Bonjour, je souhaite commander :\n\n";
+  const detail = lignesValides
+    .map((l) => {
+      const prixUnit = l.produit.prix_kmf.toLocaleString("fr-FR");
+      const totalLigne = (l.produit.prix_kmf * l.quantite).toLocaleString("fr-FR");
+      return `• ${l.produit.titre} — ${prixUnit} KMF × ${l.quantite} = ${totalLigne} KMF`;
+    })
+    .join("\n");
+  const totalGeneral = lignesValides.reduce(
+    (sum, l) => sum + l.produit.prix_kmf * l.quantite,
+    0,
+  );
+  const total = `\n\n*Total : ${totalGeneral.toLocaleString("fr-FR")} KMF*`;
+  const shopUrl = lignesValides[0]?.produit.id_entreprise_fk
+    ? `\n\nVoir la boutique : ${DUKACOM_SITE_URL}/boutique/${encodeURIComponent(
+        lignesValides[0].produit.id_entreprise_fk,
+      )}`
+    : "";
+  return `${intro}${detail}${total}${shopUrl}`;
+}
+
+/**
  * Construit un lien wa.me pré-rempli avec une commande groupant plusieurs
  * produits. Le message liste chaque ligne (nom, quantité, prix unitaire,
  * total ligne) puis le total général, suivi du lien vers la boutique.

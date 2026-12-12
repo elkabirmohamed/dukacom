@@ -42,9 +42,11 @@ import {
 import {
   buildProductOrderWhatsAppUrl,
   buildCartOrderWhatsAppUrl,
+  buildCartOrderMessage,
   buildDevisWhatsAppUrl,
   type LignePanier,
 } from "@/lib/whatsapp";
+import { partagerAvecPhotos } from "@/lib/partage-images";
 import { useSubscriptionClock } from "@/hooks/use-subscription-clock";
 import SubscriptionUnavailable from "@/components/SubscriptionUnavailable";
 import ShopReviews from "@/components/shop/ShopReviews";
@@ -196,20 +198,30 @@ export default function ShopPage() {
       .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
   }, [produits, rechercheBoutique]);
 
-  const handleCommanderPanierWhatsApp = () => {
+  const handleCommanderPanierWhatsApp = async () => {
     if (!entreprise?.whatsapp_num || lignesPanier.length === 0) return;
-    const url = buildCartOrderWhatsAppUrl(
+    // URL de fallback (wa.me texte avec liens photos dans le message).
+    const fallbackUrl = buildCartOrderWhatsAppUrl(
       entreprise.whatsapp_num,
       lignesPanier,
       entreprise.nom_entreprise,
     );
-    window.open(url, "_blank", "noopener,noreferrer");
+    // Texte du message pour le partage avec photos jointes (sans liens).
+    const texte = buildCartOrderMessage(lignesPanier, entreprise.nom_entreprise);
+    // Images à attacher (une par produit, limité à 6 côté helper).
+    const images = lignesPanier
+      .filter((l) => l.produit.image_url)
+      .map((l) => ({ url: l.produit.image_url, nom: l.produit.titre }));
+    await partagerAvecPhotos({ texte, images, fallbackUrl });
   };
 
-  const handleCommanderUniteWhatsApp = (produit: ProduitDoc) => {
+  const handleCommanderUniteWhatsApp = async (produit: ProduitDoc) => {
     if (!entreprise?.whatsapp_num) return;
-    const url = buildProductOrderWhatsAppUrl(entreprise.whatsapp_num, produit);
-    window.open(url, "_blank", "noopener,noreferrer");
+    const fallbackUrl = buildProductOrderWhatsAppUrl(entreprise.whatsapp_num, produit);
+    const prix = produit.prix_kmf.toLocaleString("fr-FR");
+    const texte = `Bonjour, je souhaite commander : ${produit.titre} (${prix} KMF).\n\nVoir le produit : ${DUKACOM_SITE_URL}/produit/${encodeURIComponent(produit.id_produit ?? "")}`;
+    const images = produit.image_url ? [{ url: produit.image_url, nom: produit.titre }] : [];
+    await partagerAvecPhotos({ texte, images, fallbackUrl });
   };
 
   if (loading) {

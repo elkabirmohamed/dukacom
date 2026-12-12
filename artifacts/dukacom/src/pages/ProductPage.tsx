@@ -11,6 +11,7 @@ import {
   ProduitDoc,
 } from "@/lib/firestore-helpers";
 import { buildProductOrderWhatsAppUrl, DUKACOM_SITE_URL } from "@/lib/whatsapp";
+import { partagerAvecPhotos } from "@/lib/partage-images";
 import { useSubscriptionClock } from "@/hooks/use-subscription-clock";
 import SubscriptionUnavailable from "@/components/SubscriptionUnavailable";
 import ShareButtons from "@/components/shop/ShareButtons";
@@ -193,10 +194,13 @@ export default function ProductPage() {
   }
 
   const price = product.prix_kmf.toLocaleString("fr-FR");
-  const handleWhatsApp = () => {
+  const handleWhatsApp = async () => {
     if (!shop?.whatsapp_num) return;
-    const url = buildProductOrderWhatsAppUrl(shop.whatsapp_num, product);
-    window.open(url, "_blank", "noopener,noreferrer");
+    const fallbackUrl = buildProductOrderWhatsAppUrl(shop.whatsapp_num, product);
+    const prix = product.prix_kmf.toLocaleString("fr-FR");
+    const texte = `Bonjour, je souhaite commander : ${product.titre} (${prix} KMF).\n\nVoir le produit : ${DUKACOM_SITE_URL}/produit/${encodeURIComponent(product.id_produit ?? "")}`;
+    const images = product.image_url ? [{ url: product.image_url, nom: product.titre }] : [];
+    await partagerAvecPhotos({ texte, images, fallbackUrl });
   };
 
   return (
