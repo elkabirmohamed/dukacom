@@ -251,6 +251,11 @@ export default function ProductPage() {
             )}
             <h1 className="text-2xl font-bold leading-tight md:text-3xl">{product.titre}</h1>
             <p className="mt-3 text-2xl font-bold text-primary">{price} KMF</p>
+            {typeof product.quantite_min_commande === "number" && product.quantite_min_commande > 1 && (
+              <p className="mt-2 text-sm font-medium text-orange-600">
+                Minimum {product.quantite_min_commande} unités par commande (vente en gros).
+              </p>
+            )}
             {product.description && (
               <p className="mt-6 whitespace-pre-line text-muted-foreground">
                 {product.description}

@@ -3,6 +3,7 @@ import {
   CalendarDays,
   Coins,
   Download,
+  FileText,
   Loader2,
   Minus,
   Package,
@@ -163,6 +164,8 @@ export default function VentesComptabilite({ entreprise, produits, onStockChange
   const [venteDate, setVenteDate] = useState<string>(
     new Date().toISOString().slice(0, 10),
   );
+  const [venteNomClient, setVenteNomClient] = useState<string>("");
+  const [venteTelClient, setVenteTelClient] = useState<string>("");
   const [isSavingVente, setIsSavingVente] = useState(false);
 
   // Liste des boutiques distinctes présentes dans les ventes
@@ -335,6 +338,8 @@ export default function VentesComptabilite({ entreprise, produits, onStockChange
         boutique: entreprise.nom_entreprise,
         date_vente: dateVente,
         date_saisie: serverTimestamp() as Timestamp,
+        nom_client: venteNomClient.trim() || undefined,
+        telephone_client: venteTelClient.trim() || undefined,
       });
 
       setVentes((current) => [
@@ -347,6 +352,8 @@ export default function VentesComptabilite({ entreprise, produits, onStockChange
           boutique: entreprise.nom_entreprise,
           date_vente: dateVente,
           date_saisie: Timestamp.now(),
+          nom_client: venteNomClient.trim() || undefined,
+          telephone_client: venteTelClient.trim() || undefined,
         } as VenteDoc,
         ...current,
       ]);
@@ -393,6 +400,8 @@ export default function VentesComptabilite({ entreprise, produits, onStockChange
       setVenteQuantite("1");
       setVentePrixUnitaire("");
       setVenteDate(new Date().toISOString().slice(0, 10));
+      setVenteNomClient("");
+      setVenteTelClient("");
     } catch (err) {
       console.error(err);
       const code = (err as { code?: string })?.code || "";
@@ -743,15 +752,29 @@ export default function VentesComptabilite({ entreprise, produits, onStockChange
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground">{v.boutique}</TableCell>
                         <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                            aria-label="Supprimer la vente"
-                            onClick={() => handleDeleteVente(v.id_vente!)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-primary hover:bg-primary/10"
+                              aria-label="Voir la facture"
+                              title="Facture"
+                              asChild
+                            >
+                              <a href={`/facture/${v.id_vente}`} target="_blank" rel="noreferrer">
+                                <FileText className="h-4 w-4" />
+                              </a>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                              aria-label="Supprimer la vente"
+                              onClick={() => handleDeleteVente(v.id_vente!)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     );
@@ -858,6 +881,31 @@ export default function VentesComptabilite({ entreprise, produits, onStockChange
                 max={new Date().toISOString().slice(0, 10)}
               />
             </div>
+
+            {/* B2B : informations client pour la facturation */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="vente-nom-client">Nom du client (pour la facture)</Label>
+                <Input
+                  id="vente-nom-client"
+                  value={venteNomClient}
+                  onChange={(e) => setVenteNomClient(e.target.value)}
+                  placeholder="Ex : Restaurant Le Moroni"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="vente-tel-client">Téléphone du client</Label>
+                <Input
+                  id="vente-tel-client"
+                  value={venteTelClient}
+                  onChange={(e) => setVenteTelClient(e.target.value)}
+                  placeholder="+269..."
+                />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground -mt-2">
+              Renseignez ces champs pour générer une facture professionnelle depuis la vente.
+            </p>
 
             {ventePrixUnitaire && venteQuantite && (
               <div className="rounded-lg bg-muted px-4 py-3 text-sm">

@@ -81,3 +81,33 @@ export function buildCartOrderWhatsAppUrl(
 
   return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
 }
+
+// ─── Demande de devis (B2B) ──────────────────────────────────────────────────
+
+/**
+ * Construit un lien wa.me pré-rempli pour une demande de devis
+ * professionnel (achat en gros / quantité). Le message indique la
+ * boutique, le produit, la quantité souhaitée et la ville de livraison.
+ */
+export function buildDevisWhatsAppUrl(params: {
+  phoneNumber: string;
+  shopName?: string;
+  productName?: string;
+  quantite?: string;
+  ville?: string;
+}): string {
+  const normalizedPhone = params.phoneNumber.replace(/\D/g, "");
+  const lignes: string[] = [];
+  lignes.push(
+    params.shopName
+      ? `Bonjour ${params.shopName}, je souhaite demander un devis.`
+      : "Bonjour, je souhaite demander un devis.",
+  );
+  lignes.push("");
+  if (params.productName) lignes.push(`Produit : ${params.productName}`);
+  if (params.quantite) lignes.push(`Quantité souhaitée : ${params.quantite}`);
+  if (params.ville) lignes.push(`Ville de livraison : ${params.ville}`);
+  lignes.push("");
+  lignes.push("Pouvez-vous me communiquer votre meilleur prix et les conditions (délai, paiement) ?");
+  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(lignes.join("\n"))}`;
+}

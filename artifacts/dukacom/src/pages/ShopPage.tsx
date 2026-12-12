@@ -3,6 +3,7 @@ import { Link, useRoute } from "wouter";
 import {
   ArrowLeft,
   BadgeCheck,
+  Briefcase,
   Loader2,
   Mail,
   MapPin,
@@ -39,6 +40,7 @@ import {
 import {
   buildProductOrderWhatsAppUrl,
   buildCartOrderWhatsAppUrl,
+  buildDevisWhatsAppUrl,
   type LignePanier,
 } from "@/lib/whatsapp";
 import { useSubscriptionClock } from "@/hooks/use-subscription-clock";
@@ -285,6 +287,22 @@ export default function ShopPage() {
                   Catalogue imprimable
                 </Link>
               </Button>
+              {entreprise.whatsapp_num && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const url = buildDevisWhatsAppUrl({
+                      phoneNumber: entreprise.whatsapp_num,
+                      shopName: entreprise.nom_entreprise,
+                      ville: entreprise.ville,
+                    });
+                    window.open(url, "_blank", "noopener,noreferrer");
+                  }}
+                >
+                  <Briefcase className="w-4 h-4 mr-2" />
+                  Demander un devis
+                </Button>
+              )}
               {entreprise.email_contact && (
                 <Button variant="outline" asChild>
                   <a href={`mailto:${entreprise.email_contact}`}>

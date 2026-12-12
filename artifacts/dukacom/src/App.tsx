@@ -25,6 +25,7 @@ const Favoris = lazy(() => import('@/pages/Favoris'));
 const Faq = lazy(() => import('@/pages/Faq'));
 const Cgu = lazy(() => import('@/pages/Cgu'));
 const Confidentialite = lazy(() => import('@/pages/Confidentialite'));
+const FacturePage = lazy(() => import('@/pages/FacturePage'));
 
 const queryClient = new QueryClient();
 
@@ -46,6 +47,7 @@ function Router() {
         <Route path="/confidentialite" component={Confidentialite} />
         <Route path="/boutique/:id" component={ShopPage} />
         <Route path="/boutique/:id/catalogue" component={CataloguePrint} />
+        <Route path="/facture/:id" component={FacturePage} />
         <Route path="/produit/:id" component={ProductPage} />
         <Route path="/connexion" component={Login} />
         <Route path="/inscription" component={Register} />

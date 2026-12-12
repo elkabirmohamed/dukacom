@@ -63,6 +63,7 @@ export default function Dashboard() {
   const [prodPrix, setProdPrix] = useState("");
   const [prodCat, setProdCat] = useState("");
   const [prodStock, setProdStock] = useState("0");
+  const [prodQuantiteMin, setProdQuantiteMin] = useState("1");
   const [prodImage, setProdImage] = useState<File | null>(null);
   const [prodImagePreview, setProdImagePreview] = useState("");
   const [prodExtraImages, setProdExtraImages] = useState<File[]>([]);
@@ -300,6 +301,11 @@ export default function Dashboard() {
           ? String(product.stock_quantite)
           : "0"
       );
+      setProdQuantiteMin(
+        typeof product.quantite_min_commande === "number" && product.quantite_min_commande > 1
+          ? String(product.quantite_min_commande)
+          : "1"
+      );
       setProdImagePreview(product.image_url);
       setProdExtraPreviews(product.images_url || []);
     } else {
@@ -309,6 +315,7 @@ export default function Dashboard() {
       setProdPrix("");
       setProdCat(entreprise?.categorie || "");
       setProdStock("0");
+      setProdQuantiteMin("1");
       setProdImagePreview("");
       setProdExtraPreviews([]);
     }
@@ -349,6 +356,7 @@ export default function Dashboard() {
       const imagesUrl = [...existingExtra, ...uploadedExtra];
 
       const stockQuantite = Math.max(0, parseInt(prodStock, 10) || 0);
+      const quantiteMinCommande = Math.max(1, parseInt(prodQuantiteMin, 10) || 1);
 
       const prodData = {
         id_entreprise_fk: entreprise.id_entreprise,
@@ -358,6 +366,7 @@ export default function Dashboard() {
         categorie: prodCat,
         image_url: imageUrl,
         stock_quantite: stockQuantite,
+        quantite_min_commande: quantiteMinCommande,
         images_url: imagesUrl.length > 0 ? imagesUrl : [],
       };
 
@@ -785,6 +794,20 @@ export default function Dashboard() {
                 />
                 <p className="text-xs text-muted-foreground">
                   Saisissez 0 si le produit est en rupture. Ce stock est suivi dans l’onglet « Gestion des stocks ».
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="qte-min">Quantité minimum de commande (B2B)</Label>
+                <Input
+                  id="qte-min"
+                  type="number"
+                  min="1"
+                  value={prodQuantiteMin}
+                  onChange={(e) => setProdQuantiteMin(e.target.value)}
+                  placeholder="1"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Vente en gros : impose un nombre minimum d’unités par commande (1 = pas de minimum).
                 </p>
               </div>
               <div className="space-y-2">

@@ -70,6 +70,15 @@ export interface ProduitDoc {
   // pour la rétro-compatibilité ; images_url contient les photos
   // additionnelles affichées en galerie sur la page produit.
   images_url?: string[];
+  // B2B : quantité minimum par commande (ex: vente en gros). Undefined
+  // ou 1 = pas de minimum. Affiché sur la fiche produit et bloqué dans
+  // le panier (l'acheteur ne peut pas descendre en dessous).
+  quantite_min_commande?: number;
+  // B2B : prix de gros (KMF) appliqué à partir d'un certain seuil.
+  // Si défini, l'acheteur qui commande >= seuil_gros beneficie du
+  // prix_gros_kmf au lieu du prix_kmf normal.
+  prix_gros_kmf?: number;
+  seuil_gros?: number;
 }
 
 export interface TransactionDoc {
@@ -297,6 +306,13 @@ export interface VenteDoc {
   boutique: string;
   date_vente: Timestamp;
   date_saisie?: Timestamp;
+  // B2B : informations client pour la facturation. Optionnelles —
+  // renseignées par le vendeur lors de la saisie pour générer une facture.
+  nom_client?: string;
+  telephone_client?: string;
+  // Numéro de facture généré côté app (FAC-AAAA-XXXX), stable une fois
+  // attribué. Stocké sur la vente pour pouvoir ré-imprimer la même facture.
+  numero_facture?: string;
 }
 
 export async function createVente(data: Omit<VenteDoc, "id_vente">): Promise<string> {
@@ -324,6 +340,13 @@ export async function getVentesForEntreprise(id_entreprise: string): Promise<Ven
 
 export async function deleteVente(id: string): Promise<void> {
   await deleteDoc(doc(db, "ventes", id));
+}
+
+// Récupère une vente par son ID (pour la page facture /facture/:id).
+export async function getVente(id: string): Promise<VenteDoc | null> {
+  const snap = await getDoc(doc(db, "ventes", id));
+  if (!snap.exists()) return null;
+  return { ...snap.data(), id_vente: snap.id } as VenteDoc;
 }
 
 // ─── Avis / Notes (reviews) ───────────────────────────────────────────────────
