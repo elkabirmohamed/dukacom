@@ -35,6 +35,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   XAxis,
   YAxis,
 } from "recharts";
@@ -468,7 +469,7 @@ export default function Admin() {
                       <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
                       <Bar dataKey="valeur" radius={[6, 6, 0, 0]}>
                         {repartitionPaiements.map((entry, i) => (
-                          <Bar key={i} dataKey="valeur" fill={entry.couleur} />
+                          <Cell key={i} fill={entry.couleur} />
                         ))}
                       </Bar>
                     </BarChart>
