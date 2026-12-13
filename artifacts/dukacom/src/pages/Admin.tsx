@@ -60,22 +60,26 @@ export default function Admin() {
       }
       
       try {
-        const [u, e, pending, all, c] = await Promise.all([
+        // Promise.allSettled : chaque chargement est indépendant. Si un
+        // échoue (ex: règles Firestore sur users/transactions), les autres
+        // chargent quand même et la page reste utilisable.
+        const [uR, eR, pR, aR, cR] = await Promise.allSettled([
           getAllUsers(),
           getAllEntreprises(),
           getPendingTransactions(),
           getAllTransactions(),
           getConfig()
         ]);
-        
-        setUsers(u);
-        setEntreprises(e);
-        setTransactions(pending);
-        setAllTransactions(all);
-        setConfig(c);
-        
-        setMvolaNumber(c.mvola_number);
-        setAbonnementPrix(c.abonnement_mensuel_kmf.toString());
+
+        if (uR.status === "fulfilled") setUsers(uR.value);
+        if (eR.status === "fulfilled") setEntreprises(eR.value);
+        if (pR.status === "fulfilled") setTransactions(pR.value);
+        if (aR.status === "fulfilled") setAllTransactions(aR.value);
+        if (cR.status === "fulfilled") {
+          setConfig(cR.value);
+          setMvolaNumber(cR.value.mvola_number);
+          setAbonnementPrix(cR.value.abonnement_mensuel_kmf.toString());
+        }
       } catch (err) {
         console.error(err);
         toast({ title: "Erreur", description: "Impossible de charger les données administrateur.", variant: "destructive" });
