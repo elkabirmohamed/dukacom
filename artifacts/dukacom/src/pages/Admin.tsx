@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, Component, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -47,6 +47,25 @@ import {
 } from "@/components/ui/chart";
 
 const KMF = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n);
+
+// Error Boundary : empêche un crash des graphiques de planter toute la page admin.
+class ChartErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() { return { hasError: true }; }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <Card>
+          <CardContent className="py-8 text-center text-muted-foreground">
+            <p>Les graphiques sont temporairement indisponibles.</p>
+            <p className="text-xs mt-1">Les statistiques ci-dessus restent correctes.</p>
+          </CardContent>
+        </Card>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export default function Admin() {
   const { userDoc, loading } = useAuth();
@@ -428,6 +447,7 @@ export default function Admin() {
         <div className="p-6">
           {/* ─── Vue d'ensemble : courbes ─── */}
           <TabsContent value="overview" className="m-0 space-y-6 animate-in fade-in">
+            <ChartErrorBoundary>
             {/* Courbe revenu par mois */}
             <Card>
               <CardHeader>
@@ -502,6 +522,7 @@ export default function Admin() {
                 </CardContent>
               </Card>
             </div>
+            </ChartErrorBoundary>
           </TabsContent>
 
           <TabsContent value="transactions" className="m-0 space-y-4 animate-in fade-in">
