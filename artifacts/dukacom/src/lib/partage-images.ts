@@ -1,93 +1,72 @@
-// Partage d'une commande WhatsApp sous forme d'une CARTE VISUELLE unique
-// (image composée contenant les vignettes produits + noms + prix + total).
+// Envoie une commande sur WhatsApp SANS feuille de partage :
+//   1. compose la carte visuelle (canvas → image)
+//   2. copie l'image dans le presse-papiers
+//   3. ouvre DIRECTEMENT le WhatsApp du vendeur (wa.me) avec le texte
+//   4. l'acheteur fait un appui long → Coller dans la conversation
 //
-// Pourquoi une seule image plutôt que plusieurs photos ? WhatsApp (wa.me)
-// ne supporte que du texte, et navigator.share avec plusieurs fichiers
-// est peu fiable (timeout du user gesture, navigateurs qui n'acceptent
-// qu'une image). En composant UNE seule image "carte de commande" via
-// <canvas>, on :
-//   - envoie 1 seul fichier (rapide, geste préservé)
-//   - donne au vendeur une vraie carte visuelle (vignettes + texte)
-//   - restons compatibles Chrome Android 76+ / Safari iOS 15+
+// Avantage : ouverture directe du bon WhatsApp (pas de sélection d'app),
+// et la carte visuelle est dans le presse-papiers prête à coller.
 //
-// Fallback : si le navigateur ne supporte pas navigator.share avec
-// fichiers (desktop, ancien navigateur), on ouvre le lien wa.me texte
-// avec les URL des photos dans le message.
+// Fallback : si le presse-papiers ne supporte pas les images (navigateur
+// ancien / desktop), on ouvre quand même le WhatsApp du vendeur avec le
+// texte + les liens des photos dans le message.
 
 import { composerCarteCommande } from "@/lib/carte-commande";
 import type { LignePanier } from "@/lib/whatsapp";
 
-interface OptionsPartage {
-  // Lignes du panier (pour composer la carte visuelle).
+// Déclaration minimale pour ClipboardItem (présente dans les TS lib récents).
+interface ClipboardItemCtor {
+  new (data: Record<string, Blob>): ClipboardItemLike;
+}
+interface ClipboardItemLike {
+  types: readonly string[];
+}
+interface NavigatorAvecClipboard {
+  clipboard?: {
+    write?: (data: ClipboardItemLike[]) => Promise<void>;
+  };
+}
+
+interface OptionsCommande {
   lignes: LignePanier[];
-  // Texte du message WhatsApp (légende sous l'image).
   texte: string;
-  // Nom de la boutique (affiché dans l'en-tête de la carte).
   shopName: string;
-  // URL wa.me de secours (texte avec liens photos).
   fallbackUrl: string;
 }
 
-type StatutPartage =
-  | "partage-avec-photo"   // navigator.share avec l'image carte réussi
-  | "fallback-wa-me"       // fallback sur le lien wa.me texte
-  | "annule";              // l'utilisateur a annulé la feuille de partage
-
-interface ShareData {
-  text?: string;
-  title?: string;
-  files?: File[];
-}
-
-interface NavigatorAvecShare {
-  canShare?(data?: ShareData): boolean;
-  share?(data?: ShareData): Promise<void>;
-}
+type StatutCommande =
+  | "ok-avec-image"    // WhatsApp ouvert + image copiée dans le presse-papiers
+  | "ok-texte-seul"    // WhatsApp ouvert sans image (presse-papiers non supporté)
+  | "erreur";
 
 /**
- * Compose la carte de commande (image) et la partage sur WhatsApp.
- * Retourne un statut pour que l'appelant affiche un toast approprié.
+ * Ouvre directement le WhatsApp du vendeur (fallbackUrl = wa.me) et
+ * copie la carte visuelle dans le presse-papiers si possible.
  */
-export async function partagerCarteCommande(opts: OptionsPartage): Promise<StatutPartage> {
-  const nav = navigator as NavigatorAvecShare;
+export async function commanderSurWhatsApp(opts: OptionsCommande): Promise<StatutCommande> {
+  const nav = navigator as NavigatorAvecClipboard;
+  const ClipboardItemCtor = (window as unknown as { ClipboardItem?: ClipboardItemCtor }).ClipboardItem;
 
-  // Si le navigateur ne supporte pas navigator.share, fallback direct.
-  if (typeof nav.share !== "function") {
-    window.open(opts.fallbackUrl, "_blank", "noopener,noreferrer");
-    return "fallback-wa-me";
-  }
-
-  // Compose l'image carte (canvas → Blob JPEG).
-  const blob = await composerCarteCommande(opts.lignes, opts.shopName);
-
-  if (blob) {
-    const fichier = new File([blob], `commande-${opts.shopName.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.jpg`, { type: "image/jpeg" });
+  // Tente de composer la carte + la copier dans le presse-papiers AVANT
+  // d'ouvrir WhatsApp (sinon le focus change et clipboard.write peut
+  // échouer sur certains navigateurs).
+  let imageCopiee = false;
+  if (ClipboardItemCtor && nav.clipboard?.write) {
     try {
-      // Vérifie canShare avec le VRAI fichier si la fonction existe.
-      if (typeof nav.canShare === "function" && !nav.canShare({ files: [fichier] })) {
-        throw new Error("canShare false");
+      const blob = await composerCarteCommande(opts.lignes, opts.shopName);
+      if (blob) {
+        // PNG pour la qualité du texte ; JPEG aussi accepté par clipboard.
+        const item = new ClipboardItemCtor({ [blob.type]: blob });
+        await nav.clipboard.write([item]);
+        imageCopiee = true;
       }
-      await nav.share!({ text: opts.texte, files: [fichier] });
-      return "partage-avec-photo";
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") {
-        return "annule";
-      }
-      // continue vers fallback
+    } catch {
+      // Presse-papiers non supporté ou refusé — on continue sans image.
     }
   }
 
-  // Fallback : partager le texte seul si navigator.share existe,
-  // sinon ouvrir le lien wa.me.
-  try {
-    await nav.share!({ text: opts.texte });
-    return "partage-avec-photo"; // pas idéal mais le texte est parti
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      return "annule";
-    }
-    window.open(opts.fallbackUrl, "_blank", "noopener,noreferrer");
-    return "fallback-wa-me";
-  }
+  // Ouvre DIRECTEMENT le WhatsApp du vendeur (pas de feuille de partage).
+  window.open(opts.fallbackUrl, "_blank", "noopener,noreferrer");
+
+  return imageCopiee ? "ok-avec-image" : "ok-texte-seul";
 }
-

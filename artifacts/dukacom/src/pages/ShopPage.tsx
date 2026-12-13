@@ -46,7 +46,7 @@ import {
   buildDevisWhatsAppUrl,
   type LignePanier,
 } from "@/lib/whatsapp";
-import { partagerCarteCommande } from "@/lib/partage-images";
+import { commanderSurWhatsApp } from "@/lib/partage-images";
 import { useSubscriptionClock } from "@/hooks/use-subscription-clock";
 import SubscriptionUnavailable from "@/components/SubscriptionUnavailable";
 import ShopReviews from "@/components/shop/ShopReviews";
@@ -200,45 +200,40 @@ export default function ShopPage() {
 
   const handleCommanderPanierWhatsApp = async () => {
     if (!entreprise?.whatsapp_num || lignesPanier.length === 0) return;
+    // Lien wa.me qui ouvre DIRECTEMENT le WhatsApp du vendeur (avec le
+    // texte complet + liens des photos en fallback dans le message).
     const fallbackUrl = buildCartOrderWhatsAppUrl(
       entreprise.whatsapp_num,
       lignesPanier,
       entreprise.nom_entreprise,
     );
-    const texte = buildCartOrderMessage(lignesPanier, entreprise.nom_entreprise);
-    toast({ title: "Préparation de la commande…", description: "Composition de la carte visuelle." });
-    const statut = await partagerCarteCommande({
+    const statut = await commanderSurWhatsApp({
       lignes: lignesPanier,
-      texte,
+      texte: buildCartOrderMessage(lignesPanier, entreprise.nom_entreprise),
       shopName: entreprise.nom_entreprise,
       fallbackUrl,
     });
-    if (statut === "partage-avec-photo") {
-      toast({ title: "Commande envoyée", description: "La carte visuelle avec les photos est dans WhatsApp." });
-    } else if (statut === "annule") {
-      // L'utilisateur a fermé la feuille : pas de toast.
+    if (statut === "ok-avec-image") {
+      toast({ title: "WhatsApp ouvert", description: "Carte visuelle copiée — faites un appui long dans la conversation puis « Coller »." });
     } else {
-      toast({ title: "Lien WhatsApp ouvert", description: "Partage non supporté sur cet appareil — liens dans le message." });
+      toast({ title: "WhatsApp ouvert", description: "Envoyez le message pré-rempli au vendeur." });
     }
   };
 
   const handleCommanderUniteWhatsApp = async (produit: ProduitDoc) => {
     if (!entreprise?.whatsapp_num) return;
     const fallbackUrl = buildProductOrderWhatsAppUrl(entreprise.whatsapp_num, produit);
-    const prix = produit.prix_kmf.toLocaleString("fr-FR");
-    const texte = `Bonjour, je souhaite commander : ${produit.titre} (${prix} KMF).\n\nVoir le produit : ${DUKACOM_SITE_URL}/produit/${encodeURIComponent(produit.id_produit ?? "")}`;
-    // Pour un produit unique, on compose aussi une carte (1 produit dessus).
     const ligneUnique: LignePanier[] = [{ produit, quantite: 1 }];
-    const statut = await partagerCarteCommande({
+    const statut = await commanderSurWhatsApp({
       lignes: ligneUnique,
-      texte,
+      texte: `Bonjour, je souhaite commander : ${produit.titre} (${KMF(produit.prix_kmf)} KMF).`,
       shopName: entreprise.nom_entreprise,
       fallbackUrl,
     });
-    if (statut === "partage-avec-photo") {
-      toast({ title: "Commande envoyée", description: "La photo du produit est dans WhatsApp." });
-    } else if (statut === "fallback-wa-me") {
-      toast({ title: "Lien WhatsApp ouvert", description: "Photo non supportée sur cet appareil — lien dans le message." });
+    if (statut === "ok-avec-image") {
+      toast({ title: "WhatsApp ouvert", description: "Photo copiée — appui long dans la conversation puis « Coller »." });
+    } else {
+      toast({ title: "WhatsApp ouvert", description: "Envoyez le message pré-rempli au vendeur." });
     }
   };
 
