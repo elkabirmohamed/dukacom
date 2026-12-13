@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, Component, type ReactNode } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -29,44 +29,10 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle, BadgeCheck, Coins, TrendingUp, Clock, Search, Download } from "lucide-react";
 import { sendRecuPaiementEmail } from "@/lib/email";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  XAxis,
-  YAxis,
-} from "recharts";
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@/components/ui/chart";
 
 const KMF = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n);
 
-// Error Boundary : empêche un crash des graphiques de planter toute la page admin.
-class ChartErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
-  state = { hasError: false };
-  static getDerivedStateFromError() { return { hasError: true }; }
-  render() {
-    if (this.state.hasError) {
-      return (
-        <Card>
-          <CardContent className="py-8 text-center text-muted-foreground">
-            <p>Les graphiques sont temporairement indisponibles.</p>
-            <p className="text-xs mt-1">Les statistiques ci-dessus restent correctes.</p>
-          </CardContent>
-        </Card>
-      );
-    }
-    return this.props.children;
-  }
-}
-
+// Error Boundary retiré — plus de graphiques recharts dans l'admin.
 export default function Admin() {
   const { userDoc, loading } = useAuth();
   const [, setLocation] = useLocation();
@@ -245,44 +211,6 @@ export default function Admin() {
     ? Math.round((txValidees.length / allTransactions.length) * 100)
     : 0;
 
-  // ─── Courbe : revenu par mois (12 derniers mois) ───────────────────
-  const revenuParMois = useMemo(() => {
-    const map = new Map<string, { ms: number; revenu: number; count: number }>();
-    const now = Date.now();
-    // Initialise les 12 derniers mois.
-    for (let i = 11; i >= 0; i--) {
-      const d = new Date(now);
-      d.setMonth(d.getMonth() - i);
-      d.setDate(1);
-      d.setHours(0, 0, 0, 0);
-      const key = `${d.getFullYear()}-${d.getMonth()}`;
-      map.set(key, { ms: d.getTime(), revenu: 0, count: 0 });
-    }
-    txValidees.forEach((t) => {
-      const ms = t.date_soumission?.toMillis?.() ?? 0;
-      if (ms === 0) return;
-      const d = new Date(ms);
-      const key = `${d.getFullYear()}-${d.getMonth()}`;
-      const existing = map.get(key);
-      if (existing) {
-        existing.revenu += prixAbonnement;
-        existing.count += 1;
-      }
-    });
-    return Array.from(map.values()).map((b) => ({
-      label: new Date(b.ms).toLocaleDateString("fr-FR", { month: "short" }),
-      revenu: b.revenu,
-      count: b.count,
-    }));
-  }, [txValidees, prixAbonnement]);
-
-  // ─── Bar chart : répartition des paiements ─────────────────────────
-  const repartitionPaiements = [
-    { label: "Validés", valeur: txValidees.length, couleur: "hsl(142 71% 45%)" },
-    { label: "En attente", valeur: txEnAttente.length, couleur: "hsl(45 93% 47%)" },
-    { label: "Refusés", valeur: txRefusees.length, couleur: "hsl(0 84% 60%)" },
-  ];
-
   // ─── Entreprises filtrées par recherche ────────────────────────────
   const entreprisesFiltrees = useMemo(() => {
     const q = searchEnt.trim().toLocaleLowerCase("fr");
@@ -294,15 +222,6 @@ export default function Admin() {
         .includes(q),
     );
   }, [entreprises, searchEnt]);
-
-  const chartConfig = {
-    revenu: { label: "Revenu (KMF)", color: "hsl(var(--chart-1))" },
-    count: { label: "Abonnements", color: "hsl(var(--chart-2))" },
-  } satisfies ChartConfig;
-
-  const barChartConfig = {
-    valeur: { label: "Transactions", color: "hsl(var(--chart-1))" },
-  } satisfies ChartConfig;
 
   // Export CSV des entreprises
   const handleExportEntreprises = () => {
@@ -447,53 +366,26 @@ export default function Admin() {
         <div className="p-6">
           {/* ─── Vue d'ensemble : courbes ─── */}
           <TabsContent value="overview" className="m-0 space-y-6 animate-in fade-in">
-            <ChartErrorBoundary>
-            {/* Courbe revenu par mois */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2"><TrendingUp className="w-5 h-5 text-primary" /> Revenu des abonnements (12 derniers mois)</CardTitle>
-                <CardDescription>Revenu mensuel en KMF généré par les abonnements validés.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ChartContainer config={chartConfig} className="aspect-auto h-64 w-full">
-                  <AreaChart data={revenuParMois} margin={{ top: 10, right: 20, bottom: 0, left: 8 }}>
-                    <defs>
-                      <linearGradient id="fillRevenu" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="hsl(var(--chart-1))" stopOpacity={0.4} />
-                        <stop offset="100%" stopColor="hsl(var(--chart-1))" stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                    <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={20} />
-                    <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : `${v}`} />
-                    <ChartTooltip cursor={false} content={<ChartTooltipContent formatter={(v) => `${KMF(Number(v))} KMF`} />} />
-                    <Area type="monotone" dataKey="revenu" stroke="hsl(var(--chart-1))" strokeWidth={2} fill="url(#fillRevenu)" dot={{ r: 3 }} />
-                  </AreaChart>
-                </ChartContainer>
-              </CardContent>
-            </Card>
-
-            {/* Bar chart : répartition paiements + croissance boutiques */}
+            {/* Répartition des paiements — version HTML (sans recharts) */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <Card>
                 <CardHeader>
                   <CardTitle className="text-lg">Répartition des paiements</CardTitle>
                   <CardDescription>{allTransactions.length} transactions au total · taux de conversion {tauxConversion}%</CardDescription>
                 </CardHeader>
-                <CardContent>
-                  <ChartContainer config={barChartConfig} className="aspect-auto h-48 w-full">
-                    <BarChart data={repartitionPaiements} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
-                      <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                      <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
-                      <YAxis tickLine={false} axisLine={false} width={32} allowDecimals={false} />
-                      <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
-                      <Bar dataKey="valeur" radius={[6, 6, 0, 0]}>
-                        {repartitionPaiements.map((entry, i) => (
-                          <Cell key={i} fill={entry.couleur} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ChartContainer>
+                <CardContent className="space-y-3">
+                  <div className="flex items-center justify-between rounded-lg bg-green-50 p-3">
+                    <span className="text-sm text-green-700 flex items-center gap-1"><CheckCircle className="w-4 h-4" /> Validés</span>
+                    <span className="text-xl font-bold text-green-600">{txValidees.length}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg bg-amber-50 p-3">
+                    <span className="text-sm text-amber-700 flex items-center gap-1"><Clock className="w-4 h-4" /> En attente</span>
+                    <span className="text-xl font-bold text-amber-600">{txEnAttente.length}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg bg-red-50 p-3">
+                    <span className="text-sm text-red-700 flex items-center gap-1"><XCircle className="w-4 h-4" /> Refusés</span>
+                    <span className="text-xl font-bold text-red-600">{txRefusees.length}</span>
+                  </div>
                 </CardContent>
               </Card>
 
@@ -522,7 +414,26 @@ export default function Admin() {
                 </CardContent>
               </Card>
             </div>
-            </ChartErrorBoundary>
+
+            {/* Revenu par mois — version tableau HTML (sans recharts) */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><TrendingUp className="w-5 h-5 text-primary" /> Revenu des abonnements</CardTitle>
+                <CardDescription>Revenu total généré par les abonnements validés.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center justify-between rounded-lg bg-primary/5 p-4">
+                  <div>
+                    <p className="text-sm text-muted-foreground">Revenu cumulé</p>
+                    <p className="text-3xl font-bold text-primary">{KMF(revenuTotal)} KMF</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm text-muted-foreground">Abonnements validés</p>
+                    <p className="text-3xl font-bold">{txValidees.length}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           </TabsContent>
 
           <TabsContent value="transactions" className="m-0 space-y-4 animate-in fade-in">
