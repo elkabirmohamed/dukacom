@@ -1,72 +1,68 @@
-// Envoie une commande sur WhatsApp SANS feuille de partage :
-//   1. compose la carte visuelle (canvas → image)
-//   2. copie l'image dans le presse-papiers
-//   3. ouvre DIRECTEMENT le WhatsApp du vendeur (wa.me) avec le texte
-//   4. l'acheteur fait un appui long → Coller dans la conversation
+// Envoie une commande au vendeur :
+//   1. POST /api/send-order → envoie l'image + le texte directement dans
+//      le WhatsApp du vendeur via l'API WhatsApp Business Cloud.
+//   2. Ouvre wa.me → l'acheteur peut discuter directement avec le vendeur.
 //
-// Avantage : ouverture directe du bon WhatsApp (pas de sélection d'app),
-// et la carte visuelle est dans le presse-papiers prête à coller.
-//
-// Fallback : si le presse-papiers ne supporte pas les images (navigateur
-// ancien / desktop), on ouvre quand même le WhatsApp du vendeur avec le
-// texte + les liens des photos dans le message.
+// L'API Business Cloud est le SEUL moyen d'envoyer de vraies images dans
+// WhatsApp (wa.me ne supporte que du texte). Si WHATSAPP_TOKEN n'est pas
+// configuré, on ouvre quand même wa.me avec le texte.
 
-import { composerCarteCommande } from "@/lib/carte-commande";
 import type { LignePanier } from "@/lib/whatsapp";
 
-// Déclaration minimale pour ClipboardItem (présente dans les TS lib récents).
-interface ClipboardItemCtor {
-  new (data: Record<string, Blob>): ClipboardItemLike;
-}
-interface ClipboardItemLike {
-  types: readonly string[];
-}
-interface NavigatorAvecClipboard {
-  clipboard?: {
-    write?: (data: ClipboardItemLike[]) => Promise<void>;
-  };
+interface ProductOrder {
+  titre: string;
+  prix_kmf: number;
+  quantite: number;
+  image_url?: string;
 }
 
 interface OptionsCommande {
   lignes: LignePanier[];
-  texte: string;
+  sellerPhone: string;
   shopName: string;
-  fallbackUrl: string;
+  buyerName?: string;
+  // URL wa.me pour ouvrir le chat direct (fallback / complément).
+  waMeUrl: string;
 }
 
 type StatutCommande =
-  | "ok-avec-image"    // WhatsApp ouvert + image copiée dans le presse-papiers
-  | "ok-texte-seul"    // WhatsApp ouvert sans image (presse-papiers non supporté)
-  | "erreur";
+  | "ok-api"        // l'API a envoyé l'image + texte au vendeur
+  | "ok-wame-seul"  // l'API n'était pas configurée, wa.me ouvert en texte
+  | "erreur-api";   // l'API a échoué, wa.me ouvert quand même
 
-/**
- * Ouvre directement le WhatsApp du vendeur (fallbackUrl = wa.me) et
- * copie la carte visuelle dans le presse-papiers si possible.
- */
 export async function commanderSurWhatsApp(opts: OptionsCommande): Promise<StatutCommande> {
-  const nav = navigator as NavigatorAvecClipboard;
-  const ClipboardItemCtor = (window as unknown as { ClipboardItem?: ClipboardItemCtor }).ClipboardItem;
+  const products: ProductOrder[] = opts.lignes
+    .filter((l) => l.produit && l.quantite > 0)
+    .map((l) => ({
+      titre: l.produit.titre,
+      prix_kmf: l.produit.prix_kmf,
+      quantite: l.quantite,
+      image_url: l.produit.image_url || undefined,
+    }));
 
-  // Tente de composer la carte + la copier dans le presse-papiers AVANT
-  // d'ouvrir WhatsApp (sinon le focus change et clipboard.write peut
-  // échouer sur certains navigateurs).
-  let imageCopiee = false;
-  if (ClipboardItemCtor && nav.clipboard?.write) {
+  let apiOk = false;
+  if (products.length > 0) {
     try {
-      const blob = await composerCarteCommande(opts.lignes, opts.shopName);
-      if (blob) {
-        // PNG pour la qualité du texte ; JPEG aussi accepté par clipboard.
-        const item = new ClipboardItemCtor({ [blob.type]: blob });
-        await nav.clipboard.write([item]);
-        imageCopiee = true;
-      }
+      const res = await fetch("/api/send-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sellerPhone: opts.sellerPhone,
+          buyerName: opts.buyerName || undefined,
+          shopName: opts.shopName,
+          products,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { success?: boolean };
+      apiOk = res.ok && data.success === true;
     } catch {
-      // Presse-papiers non supporté ou refusé — on continue sans image.
+      apiOk = false;
     }
   }
 
-  // Ouvre DIRECTEMENT le WhatsApp du vendeur (pas de feuille de partage).
-  window.open(opts.fallbackUrl, "_blank", "noopener,noreferrer");
+  // Ouvre le chat WhatsApp direct (wa.me) dans tous les cas, pour que
+  // l'acheteur puisse confirmer la commande par texte avec le vendeur.
+  window.open(opts.waMeUrl, "_blank", "noopener,noreferrer");
 
-  return imageCopiee ? "ok-avec-image" : "ok-texte-seul";
+  return apiOk ? "ok-api" : "ok-wame-seul";
 }

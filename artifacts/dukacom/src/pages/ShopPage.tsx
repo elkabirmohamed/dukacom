@@ -200,21 +200,19 @@ export default function ShopPage() {
 
   const handleCommanderPanierWhatsApp = async () => {
     if (!entreprise?.whatsapp_num || lignesPanier.length === 0) return;
-    // Lien wa.me qui ouvre DIRECTEMENT le WhatsApp du vendeur (avec le
-    // texte complet + liens des photos en fallback dans le message).
-    const fallbackUrl = buildCartOrderWhatsAppUrl(
+    const waMeUrl = buildCartOrderWhatsAppUrl(
       entreprise.whatsapp_num,
       lignesPanier,
       entreprise.nom_entreprise,
     );
     const statut = await commanderSurWhatsApp({
       lignes: lignesPanier,
-      texte: buildCartOrderMessage(lignesPanier, entreprise.nom_entreprise),
+      sellerPhone: entreprise.whatsapp_num,
       shopName: entreprise.nom_entreprise,
-      fallbackUrl,
+      waMeUrl,
     });
-    if (statut === "ok-avec-image") {
-      toast({ title: "WhatsApp ouvert", description: "Carte visuelle copiée — faites un appui long dans la conversation puis « Coller »." });
+    if (statut === "ok-api") {
+      toast({ title: "Commande envoyée", description: "Le vendeur a reçu la commande avec les photos sur WhatsApp." });
     } else {
       toast({ title: "WhatsApp ouvert", description: "Envoyez le message pré-rempli au vendeur." });
     }
@@ -222,16 +220,15 @@ export default function ShopPage() {
 
   const handleCommanderUniteWhatsApp = async (produit: ProduitDoc) => {
     if (!entreprise?.whatsapp_num) return;
-    const fallbackUrl = buildProductOrderWhatsAppUrl(entreprise.whatsapp_num, produit);
-    const ligneUnique: LignePanier[] = [{ produit, quantite: 1 }];
+    const waMeUrl = buildProductOrderWhatsAppUrl(entreprise.whatsapp_num, produit);
     const statut = await commanderSurWhatsApp({
-      lignes: ligneUnique,
-      texte: `Bonjour, je souhaite commander : ${produit.titre} (${KMF(produit.prix_kmf)} KMF).`,
+      lignes: [{ produit, quantite: 1 }],
+      sellerPhone: entreprise.whatsapp_num,
       shopName: entreprise.nom_entreprise,
-      fallbackUrl,
+      waMeUrl,
     });
-    if (statut === "ok-avec-image") {
-      toast({ title: "WhatsApp ouvert", description: "Photo copiée — appui long dans la conversation puis « Coller »." });
+    if (statut === "ok-api") {
+      toast({ title: "Commande envoyée", description: "Le vendeur a reçu la photo du produit sur WhatsApp." });
     } else {
       toast({ title: "WhatsApp ouvert", description: "Envoyez le message pré-rempli au vendeur." });
     }

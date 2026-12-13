@@ -198,16 +198,15 @@ export default function ProductPage() {
   const price = product.prix_kmf.toLocaleString("fr-FR");
   const handleWhatsApp = async () => {
     if (!shop?.whatsapp_num) return;
-    const fallbackUrl = buildProductOrderWhatsAppUrl(shop.whatsapp_num, product);
-    const ligneUnique: LignePanier[] = [{ produit: product, quantite: 1 }];
+    const waMeUrl = buildProductOrderWhatsAppUrl(shop.whatsapp_num, product);
     const statut = await commanderSurWhatsApp({
-      lignes: ligneUnique,
-      texte: `Bonjour, je souhaite commander : ${product.titre} (${price} KMF).`,
+      lignes: [{ produit: product, quantite: 1 }],
+      sellerPhone: shop.whatsapp_num,
       shopName: shop.nom_entreprise,
-      fallbackUrl,
+      waMeUrl,
     });
-    if (statut === "ok-avec-image") {
-      toast({ title: "WhatsApp ouvert", description: "Photo copiée — appui long dans la conversation puis « Coller »." });
+    if (statut === "ok-api") {
+      toast({ title: "Commande envoyée", description: "Le vendeur a reçu la photo du produit sur WhatsApp." });
     } else {
       toast({ title: "WhatsApp ouvert", description: "Envoyez le message pré-rempli au vendeur." });
     }
