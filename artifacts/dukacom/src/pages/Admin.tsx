@@ -1,10 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   getAllUsers,
   getAllEntreprises,
   getPendingTransactions,
+  getAllTransactions,
   getConfig,
   updateConfig,
   updateEntreprise,
@@ -26,8 +27,25 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle, BadgeCheck } from "lucide-react";
+import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle, BadgeCheck, Coins, TrendingUp, Clock, Search, Download } from "lucide-react";
 import { sendRecuPaiementEmail } from "@/lib/email";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart";
+
+const KMF = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n);
 
 export default function Admin() {
   const { userDoc, loading } = useAuth();
@@ -37,7 +55,9 @@ export default function Admin() {
   const [users, setUsers] = useState<UserDoc[]>([]);
   const [entreprises, setEntreprises] = useState<EntrepriseDoc[]>([]);
   const [transactions, setTransactions] = useState<TransactionDoc[]>([]);
+  const [allTransactions, setAllTransactions] = useState<TransactionDoc[]>([]);
   const [config, setConfig] = useState<ConfigDoc | null>(null);
+  const [searchEnt, setSearchEnt] = useState("");
   
   const [isLoadingData, setIsLoadingData] = useState(true);
   
@@ -54,16 +74,18 @@ export default function Admin() {
       }
       
       try {
-        const [u, e, t, c] = await Promise.all([
+        const [u, e, pending, all, c] = await Promise.all([
           getAllUsers(),
           getAllEntreprises(),
           getPendingTransactions(),
+          getAllTransactions(),
           getConfig()
         ]);
         
         setUsers(u);
         setEntreprises(e);
-        setTransactions(t);
+        setTransactions(pending);
+        setAllTransactions(all);
         setConfig(c);
         
         setMvolaNumber(c.mvola_number);
@@ -193,6 +215,106 @@ export default function Admin() {
   const activeEnt = entreprises.filter(e => e.statut_abonnement === "actif").length;
   const suspendedEnt = entreprises.length - activeEnt;
 
+  // ─── Statistiques de paiements ─────────────────────────────────────
+  const prixAbonnement = config?.abonnement_mensuel_kmf ?? 5000;
+  const txValidees = allTransactions.filter(t => t.statut_validation === "valide");
+  const txRefusees = allTransactions.filter(t => t.statut_validation === "refuse");
+  const txEnAttente = allTransactions.filter(t => t.statut_validation === "en_attente");
+  const revenuTotal = txValidees.length * prixAbonnement;
+  const tauxConversion = allTransactions.length > 0
+    ? Math.round((txValidees.length / allTransactions.length) * 100)
+    : 0;
+
+  // ─── Courbe : revenu par mois (12 derniers mois) ───────────────────
+  const revenuParMois = useMemo(() => {
+    const map = new Map<string, { ms: number; revenu: number; count: number }>();
+    const now = Date.now();
+    // Initialise les 12 derniers mois.
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now);
+      d.setMonth(d.getMonth() - i);
+      d.setDate(1);
+      d.setHours(0, 0, 0, 0);
+      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      map.set(key, { ms: d.getTime(), revenu: 0, count: 0 });
+    }
+    txValidees.forEach((t) => {
+      const ms = t.date_soumission?.toMillis?.() ?? 0;
+      if (ms === 0) return;
+      const d = new Date(ms);
+      const key = `${d.getFullYear()}-${d.getMonth()}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.revenu += prixAbonnement;
+        existing.count += 1;
+      }
+    });
+    return Array.from(map.values()).map((b) => ({
+      label: new Date(b.ms).toLocaleDateString("fr-FR", { month: "short" }),
+      revenu: b.revenu,
+      count: b.count,
+    }));
+  }, [txValidees, prixAbonnement]);
+
+  // ─── Bar chart : répartition des paiements ─────────────────────────
+  const repartitionPaiements = [
+    { label: "Validés", valeur: txValidees.length, couleur: "hsl(142 71% 45%)" },
+    { label: "En attente", valeur: txEnAttente.length, couleur: "hsl(45 93% 47%)" },
+    { label: "Refusés", valeur: txRefusees.length, couleur: "hsl(0 84% 60%)" },
+  ];
+
+  // ─── Entreprises filtrées par recherche ────────────────────────────
+  const entreprisesFiltrees = useMemo(() => {
+    const q = searchEnt.trim().toLocaleLowerCase("fr");
+    if (!q) return entreprises;
+    return entreprises.filter((e) =>
+      [e.nom_entreprise, e.ville, e.email_contact || "", e.whatsapp_num, e.categorie || ""]
+        .join(" ")
+        .toLocaleLowerCase("fr")
+        .includes(q),
+    );
+  }, [entreprises, searchEnt]);
+
+  const chartConfig = {
+    revenu: { label: "Revenu (KMF)", color: "hsl(var(--chart-1))" },
+    count: { label: "Abonnements", color: "hsl(var(--chart-2))" },
+  } satisfies ChartConfig;
+
+  const barChartConfig = {
+    valeur: { label: "Transactions", color: "hsl(var(--chart-1))" },
+  } satisfies ChartConfig;
+
+  // Export CSV des entreprises
+  const handleExportEntreprises = () => {
+    const header = ["Nom", "Ville", "WhatsApp", "Email", "Categorie", "Statut", "Verifiee", "Expiration"];
+    const rows = entreprises.map((e) => {
+      const exp = e.date_expiration_abonnement?.toDate?.();
+      return [
+        e.nom_entreprise,
+        e.ville,
+        e.whatsapp_num,
+        e.email_contact || "",
+        e.categorie || "",
+        e.statut_abonnement,
+        e.verifie ? "Oui" : "Non",
+        exp ? exp.toLocaleDateString("fr-FR") : "",
+      ].map((c) => {
+        const s = String(c).replace(/"/g, '""');
+        return /[;"\n]/.test(s) ? `"${s}"` : s;
+      }).join(";");
+    });
+    const csv = "\uFEFF" + [header.join(";"), ...rows].join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `entreprises-dukacom-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="flex items-center gap-3 mb-8">
@@ -205,41 +327,89 @@ export default function Admin() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         <Card>
-          <CardContent className="p-6 flex items-center gap-4">
-            <Users className="w-10 h-10 text-blue-500 opacity-80" />
+          <CardContent className="p-5 flex items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5 text-blue-500" />
+            </div>
             <div>
-              <p className="text-sm text-muted-foreground font-medium uppercase tracking-wide">Utilisateurs</p>
-              <h2 className="text-3xl font-bold">{users.length}</h2>
+              <p className="text-xs text-muted-foreground uppercase tracking-wide">Utilisateurs</p>
+              <p className="text-2xl font-bold">{users.length}</p>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-6 flex items-center gap-4">
-            <Store className="w-10 h-10 text-green-500 opacity-80" />
+          <CardContent className="p-5 flex items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-green-500/10 flex items-center justify-center shrink-0">
+              <Store className="w-5 h-5 text-green-500" />
+            </div>
             <div>
-              <p className="text-sm text-muted-foreground font-medium uppercase tracking-wide">Entreprises</p>
-              <h2 className="text-3xl font-bold">{entreprises.length}</h2>
+              <p className="text-xs text-muted-foreground uppercase tracking-wide">Boutiques</p>
+              <p className="text-2xl font-bold">{entreprises.length}</p>
+              <p className="text-xs text-muted-foreground">{activeEnt} actives · {suspendedEnt} suspendues</p>
             </div>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="p-6 flex items-center gap-4">
-            <Activity className="w-10 h-10 text-orange-500 opacity-80" />
+          <CardContent className="p-5 flex items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
+              <Coins className="w-5 h-5 text-amber-500" />
+            </div>
             <div>
-              <p className="text-sm text-muted-foreground font-medium uppercase tracking-wide">Statuts</p>
-              <div className="flex items-center gap-2 mt-1">
-                <Badge variant="outline" className="text-green-600 bg-green-50">{activeEnt} Actives</Badge>
-                <Badge variant="outline" className="text-red-600 bg-red-50">{suspendedEnt} Suspendues</Badge>
-              </div>
+              <p className="text-xs text-muted-foreground uppercase tracking-wide">Revenu total</p>
+              <p className="text-2xl font-bold">{KMF(revenuTotal)} <span className="text-sm font-normal text-muted-foreground">KMF</span></p>
+              <p className="text-xs text-muted-foreground">{txValidees.length} abonnements validés</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5 flex items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-5 h-5 text-purple-500" />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground uppercase tracking-wide">Taux conversion</p>
+              <p className="text-2xl font-bold">{tauxConversion}%</p>
+              <p className="text-xs text-muted-foreground">{allTransactions.length} paiements reçus</p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <Tabs defaultValue="transactions" className="w-full bg-white rounded-xl shadow-sm border p-1">
+      {/* Stats rapides paiements */}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
+        <Card className="border-green-200">
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground uppercase tracking-wide flex items-center gap-1"><CheckCircle className="w-3 h-3 text-green-500" /> Validés</p>
+              <p className="text-3xl font-bold text-green-600">{txValidees.length}</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-amber-200">
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground uppercase tracking-wide flex items-center gap-1"><Clock className="w-3 h-3 text-amber-500" /> En attente</p>
+              <p className="text-3xl font-bold text-amber-600">{txEnAttente.length}</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border-red-200">
+          <CardContent className="p-5 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground uppercase tracking-wide flex items-center gap-1"><XCircle className="w-3 h-3 text-red-500" /> Refusés</p>
+              <p className="text-3xl font-bold text-red-600">{txRefusees.length}</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Tabs defaultValue="overview" className="w-full bg-white rounded-xl shadow-sm border p-1">
         <TabsList className="w-full flex justify-start p-1 bg-muted/50 overflow-x-auto h-auto">
+          <TabsTrigger value="overview" className="py-2 px-4 data-[state=active]:bg-background">
+            Vue d'ensemble
+          </TabsTrigger>
           <TabsTrigger value="transactions" className="py-2 px-4 data-[state=active]:bg-background">
             Transactions ({transactions.length})
           </TabsTrigger>
@@ -255,6 +425,84 @@ export default function Admin() {
         </TabsList>
         
         <div className="p-6">
+          {/* ─── Vue d'ensemble : courbes ─── */}
+          <TabsContent value="overview" className="m-0 space-y-6 animate-in fade-in">
+            {/* Courbe revenu par mois */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><TrendingUp className="w-5 h-5 text-primary" /> Revenu des abonnements (12 derniers mois)</CardTitle>
+                <CardDescription>Revenu mensuel en KMF généré par les abonnements validés.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ChartContainer config={chartConfig} className="aspect-auto h-64 w-full">
+                  <AreaChart data={revenuParMois} margin={{ top: 10, right: 20, bottom: 0, left: 8 }}>
+                    <defs>
+                      <linearGradient id="fillRevenu" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="hsl(var(--chart-1))" stopOpacity={0.4} />
+                        <stop offset="100%" stopColor="hsl(var(--chart-1))" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                    <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={20} />
+                    <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : `${v}`} />
+                    <ChartTooltip cursor={false} content={<ChartTooltipContent formatter={(v) => `${KMF(Number(v))} KMF`} />} />
+                    <Area type="monotone" dataKey="revenu" stroke="hsl(var(--chart-1))" strokeWidth={2} fill="url(#fillRevenu)" dot={{ r: 3 }} />
+                  </AreaChart>
+                </ChartContainer>
+              </CardContent>
+            </Card>
+
+            {/* Bar chart : répartition paiements + croissance boutiques */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Répartition des paiements</CardTitle>
+                  <CardDescription>{allTransactions.length} transactions au total · taux de conversion {tauxConversion}%</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ChartContainer config={barChartConfig} className="aspect-auto h-48 w-full">
+                    <BarChart data={repartitionPaiements} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
+                      <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                      <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
+                      <YAxis tickLine={false} axisLine={false} width={32} allowDecimals={false} />
+                      <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
+                      <Bar dataKey="valeur" radius={[6, 6, 0, 0]}>
+                        {repartitionPaiements.map((entry, i) => (
+                          <Bar key={i} dataKey="valeur" fill={entry.couleur} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ChartContainer>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Croissance des boutiques</CardTitle>
+                  <CardDescription>{entreprises.length} boutiques inscrites · {activeEnt} actives</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex items-center justify-between rounded-lg bg-muted p-3">
+                    <span className="text-sm text-muted-foreground">Total boutiques</span>
+                    <span className="text-xl font-bold">{entreprises.length}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg bg-green-50 p-3">
+                    <span className="text-sm text-green-700">Actives</span>
+                    <span className="text-xl font-bold text-green-600">{activeEnt}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg bg-red-50 p-3">
+                    <span className="text-sm text-red-700">Suspendues</span>
+                    <span className="text-xl font-bold text-red-600">{suspendedEnt}</span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg bg-blue-50 p-3">
+                    <span className="text-sm text-blue-700">Vérifiées</span>
+                    <span className="text-xl font-bold text-blue-600">{entreprises.filter(e => e.verifie).length}</span>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
           <TabsContent value="transactions" className="m-0 space-y-4 animate-in fade-in">
             <div className="flex justify-between items-center">
               <h3 className="text-lg font-semibold">Validation des paiements MVola</h3>
@@ -312,7 +560,24 @@ export default function Admin() {
           </TabsContent>
 
           <TabsContent value="entreprises" className="m-0 space-y-4 animate-in fade-in">
-            <h3 className="text-lg font-semibold">Liste des entreprises</h3>
+            <div className="flex flex-col sm:flex-row justify-between gap-3 mb-4">
+              <h3 className="text-lg font-semibold">Liste des entreprises ({entreprisesFiltrees.length})</h3>
+              <div className="flex gap-2">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    value={searchEnt}
+                    onChange={(e) => setSearchEnt(e.target.value)}
+                    placeholder="Rechercher…"
+                    className="pl-9 w-48"
+                  />
+                </div>
+                <Button variant="outline" size="sm" onClick={handleExportEntreprises}>
+                  <Download className="w-4 h-4 mr-2" />
+                  Export CSV
+                </Button>
+              </div>
+            </div>
             <div className="border rounded-lg overflow-hidden">
               <Table>
                 <TableHeader className="bg-muted/50">
@@ -326,7 +591,7 @@ export default function Admin() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {entreprises.map(e => {
+                  {entreprisesFiltrees.map(e => {
                     const isExp = e.statut_abonnement === "suspendu";
                     const expDate = e.date_expiration_abonnement?.toDate();
                     const daysLeft = daysUntilExpiration(e.date_expiration_abonnement);

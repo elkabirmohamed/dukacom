@@ -422,6 +422,13 @@ export async function getPendingTransactions(): Promise<TransactionDoc[]> {
     });
 }
 
+// Toutes les transactions (pour les statistiques admin : validées,
+// refusées, en attente). Pas de filtre sur le statut.
+export async function getAllTransactions(): Promise<TransactionDoc[]> {
+  const snap = await getDocs(collection(db, "transactions"));
+  return snap.docs.map((d) => ({ ...d.data(), id_transaction: d.id } as TransactionDoc));
+}
+
 export async function validateTransaction(
   transactionId: string,
   entrepriseId: string
