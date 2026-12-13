@@ -1,68 +1,92 @@
-// Envoie une commande au vendeur :
-//   1. POST /api/send-order → envoie l'image + le texte directement dans
-//      le WhatsApp du vendeur via l'API WhatsApp Business Cloud.
-//   2. Ouvre wa.me → l'acheteur peut discuter directement avec le vendeur.
+// Envoie une commande sur WhatsApp avec une CARTE VISUELLE :
+//   1. compose la carte de commande (canvas → image JPEG)
+//   2. téléverse l'image sur Cloudinary (upload non signé, preset ml_default)
+//   3. crée un lien vers /api/order-preview qui contient les meta Open Graph
+//   4. ouvre le WhatsApp du vendeur (wa.me) avec le texte + le lien de preview
 //
-// L'API Business Cloud est le SEUL moyen d'envoyer de vraies images dans
-// WhatsApp (wa.me ne supporte que du texte). Si WHATSAPP_TOKEN n'est pas
-// configuré, on ouvre quand même wa.me avec le texte.
+// Quand le vendeur reçoit le message, WhatsApp génère un APERÇU DU LIEN
+// (link preview) avec l'image de la carte de commande — le vendeur voit
+// donc la photo directement dans sa conversation WhatsApp.
+//
+// C'est le même mécanisme qui fait qu'un lien produit partagé sur WhatsApp
+// affiche la photo du produit. Aucune API Business Cloud nécessaire.
 
+import { composerCarteCommande } from "@/lib/carte-commande";
+import { uploadToCloudinary } from "@/lib/storage-helpers";
 import type { LignePanier } from "@/lib/whatsapp";
 
-interface ProductOrder {
-  titre: string;
-  prix_kmf: number;
-  quantite: number;
-  image_url?: string;
-}
+const KMF = (n: number) => n.toLocaleString("fr-FR");
 
 interface OptionsCommande {
   lignes: LignePanier[];
   sellerPhone: string;
   shopName: string;
-  buyerName?: string;
-  // URL wa.me pour ouvrir le chat direct (fallback / complément).
+  // URL wa.me de secours (texte seul, sans lien de preview).
   waMeUrl: string;
 }
 
 type StatutCommande =
-  | "ok-api"        // l'API a envoyé l'image + texte au vendeur
-  | "ok-wame-seul"  // l'API n'était pas configurée, wa.me ouvert en texte
-  | "erreur-api";   // l'API a échoué, wa.me ouvert quand même
+  | "ok-avec-preview"   // carte composée + uploadée + lien dans le message
+  | "ok-wame-seul";     // fallback : wa.me texte seul (upload échoué)
 
+/**
+ * Compose la carte visuelle, la téléverse sur Cloudinary, et ouvre le
+ * WhatsApp du vendeur avec un message contenant le lien de preview.
+ */
 export async function commanderSurWhatsApp(opts: OptionsCommande): Promise<StatutCommande> {
-  const products: ProductOrder[] = opts.lignes
-    .filter((l) => l.produit && l.quantite > 0)
-    .map((l) => ({
-      titre: l.produit.titre,
-      prix_kmf: l.produit.prix_kmf,
-      quantite: l.quantite,
-      image_url: l.produit.image_url || undefined,
-    }));
+  const lignesValides = opts.lignes.filter((l) => l.produit && l.quantite > 0);
+  const totalGeneral = lignesValides.reduce(
+    (s, l) => s + l.produit.prix_kmf * l.quantite,
+    0,
+  );
 
-  let apiOk = false;
-  if (products.length > 0) {
-    try {
-      const res = await fetch("/api/send-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sellerPhone: opts.sellerPhone,
-          buyerName: opts.buyerName || undefined,
-          shopName: opts.shopName,
-          products,
-        }),
+  // 1. Compose l'image de la carte de commande.
+  let previewUrl = "";
+  try {
+    const blob = await composerCarteCommande(opts.lignes, opts.shopName);
+    if (blob) {
+      const file = new File(
+        [blob],
+        `commande-${Date.now()}.jpg`,
+        { type: "image/jpeg" },
+      );
+      // 2. Téléverse sur Cloudinary (upload non signé).
+      const imageUrl = await uploadToCloudinary(file, `commandes/${Date.now()}`);
+      // 3. Construit l'URL de la page de preview avec meta Open Graph.
+      const params = new URLSearchParams({
+        img: imageUrl,
+        shop: opts.shopName,
+        total: String(totalGeneral),
+        nb: String(lignesValides.length),
       });
-      const data = (await res.json().catch(() => ({}))) as { success?: boolean };
-      apiOk = res.ok && data.success === true;
-    } catch {
-      apiOk = false;
+      previewUrl = `${window.location.origin}/api/order-preview?${params.toString()}`;
     }
+  } catch {
+    // Si l'upload échoue, on continue sans preview.
   }
 
-  // Ouvre le chat WhatsApp direct (wa.me) dans tous les cas, pour que
-  // l'acheteur puisse confirmer la commande par texte avec le vendeur.
-  window.open(opts.waMeUrl, "_blank", "noopener,noreferrer");
+  // 4. Ouvre le WhatsApp du vendeur.
+  if (previewUrl) {
+    // Construit un message wa.me avec le texte de la commande + le lien
+    // de preview. WhatsApp montrera l'aperçu de l'image automatiquement.
+    const message =
+      `Bonjour ${opts.shopName}, je souhaite commander :\n\n` +
+      lignesValides
+        .map((l) => {
+          const prixUnit = KMF(l.produit.prix_kmf);
+          const totalLigne = KMF(l.produit.prix_kmf * l.quantite);
+          return `• ${l.produit.titre} — ${prixUnit} KMF × ${l.quantite} = ${totalLigne} KMF`;
+        })
+        .join("\n") +
+      `\n\n*Total : ${KMF(totalGeneral)} KMF*\n\nVoir la carte visuelle de la commande :\n${previewUrl}`;
 
-  return apiOk ? "ok-api" : "ok-wame-seul";
+    const normalizedPhone = opts.sellerPhone.replace(/\D/g, "");
+    const waUrl = `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
+    window.open(waUrl, "_blank", "noopener,noreferrer");
+    return "ok-avec-preview";
+  }
+
+  // Fallback : wa.me texte seul (sans lien de preview).
+  window.open(opts.waMeUrl, "_blank", "noopener,noreferrer");
+  return "ok-wame-seul";
 }

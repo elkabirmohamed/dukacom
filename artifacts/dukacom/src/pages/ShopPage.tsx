@@ -211,8 +211,8 @@ export default function ShopPage() {
       shopName: entreprise.nom_entreprise,
       waMeUrl,
     });
-    if (statut === "ok-api") {
-      toast({ title: "Commande envoyée", description: "Le vendeur a reçu la commande avec les photos sur WhatsApp." });
+    if (statut === "ok-avec-preview") {
+      toast({ title: "Commande envoyée", description: "Carte visuelle téléversée — le vendeur verra l aperçu de la commande dans WhatsApp." });
     } else {
       toast({ title: "WhatsApp ouvert", description: "Envoyez le message pré-rempli au vendeur." });
     }
@@ -227,8 +227,8 @@ export default function ShopPage() {
       shopName: entreprise.nom_entreprise,
       waMeUrl,
     });
-    if (statut === "ok-api") {
-      toast({ title: "Commande envoyée", description: "Le vendeur a reçu la photo du produit sur WhatsApp." });
+    if (statut === "ok-avec-preview") {
+      toast({ title: "Commande envoyée", description: "Carte visuelle téléversée — le vendeur verra l aperçu dans WhatsApp." });
     } else {
       toast({ title: "WhatsApp ouvert", description: "Envoyez le message pré-rempli au vendeur." });
     }
