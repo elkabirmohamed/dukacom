@@ -10,8 +10,8 @@ import {
   isEntrepriseSubscriptionActive,
   ProduitDoc,
 } from "@/lib/firestore-helpers";
-import { buildProductOrderWhatsAppUrl, DUKACOM_SITE_URL } from "@/lib/whatsapp";
-import { partagerAvecPhotos } from "@/lib/partage-images";
+import { buildProductOrderWhatsAppUrl, DUKACOM_SITE_URL, type LignePanier } from "@/lib/whatsapp";
+import { partagerCarteCommande } from "@/lib/partage-images";
 import { useSubscriptionClock } from "@/hooks/use-subscription-clock";
 import SubscriptionUnavailable from "@/components/SubscriptionUnavailable";
 import ShareButtons from "@/components/shop/ShareButtons";
@@ -201,12 +201,17 @@ export default function ProductPage() {
     const fallbackUrl = buildProductOrderWhatsAppUrl(shop.whatsapp_num, product);
     const prix = product.prix_kmf.toLocaleString("fr-FR");
     const texte = `Bonjour, je souhaite commander : ${product.titre} (${prix} KMF).\n\nVoir le produit : ${DUKACOM_SITE_URL}/produit/${encodeURIComponent(product.id_produit ?? "")}`;
-    const images = product.image_url ? [{ url: product.image_url, nom: product.titre }] : [];
-    const statut = await partagerAvecPhotos({ texte, images, fallbackUrl });
-    if (statut === "partage-avec-photos") {
-      toast({ title: "Commande envoyée", description: "La photo est jointe dans WhatsApp." });
+    const ligneUnique: LignePanier[] = [{ produit: product, quantite: 1 }];
+    const statut = await partagerCarteCommande({
+      lignes: ligneUnique,
+      texte,
+      shopName: shop.nom_entreprise,
+      fallbackUrl,
+    });
+    if (statut === "partage-avec-photo") {
+      toast({ title: "Commande envoyée", description: "La carte visuelle du produit est dans WhatsApp." });
     } else if (statut === "fallback-wa-me") {
-      toast({ title: "Lien WhatsApp ouvert", description: "Photo non supportée sur cet appareil — lien dans le message." });
+      toast({ title: "Lien WhatsApp ouvert", description: "Partage non supporté sur cet appareil — lien dans le message." });
     }
   };
 

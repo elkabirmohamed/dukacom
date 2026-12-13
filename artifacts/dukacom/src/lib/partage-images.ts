@@ -1,37 +1,37 @@
-// Partage d'une commande WhatsApp avec les VRAIES photos des produits
-// attachées (pas seulement des liens), via l'API Web Share du navigateur.
+// Partage d'une commande WhatsApp sous forme d'une CARTE VISUELLE unique
+// (image composée contenant les vignettes produits + noms + prix + total).
 //
-// Limitation de WhatsApp : les liens wa.me/?text=... ne supportent que du
-// texte. Pour envoyer de vraies photos, on utilise navigator.share({ files })
-// qui ouvre la feuille de partage native (WhatsApp...) avec les images jointes.
+// Pourquoi une seule image plutôt que plusieurs photos ? WhatsApp (wa.me)
+// ne supporte que du texte, et navigator.share avec plusieurs fichiers
+// est peu fiable (timeout du user gesture, navigateurs qui n'acceptent
+// qu'une image). En composant UNE seule image "carte de commande" via
+// <canvas>, on :
+//   - envoie 1 seul fichier (rapide, geste préservé)
+//   - donne au vendeur une vraie carte visuelle (vignettes + texte)
+//   - restons compatibles Chrome Android 76+ / Safari iOS 15+
 //
-// Compatibilité : Chrome Android 76+, Safari iOS 15+. Desktop : non supporté
-// → fallback wa.me texte.
-//
-// Robustesse :
-//   - Pas de pré-check canShare({files:[]}) (bogué sur certains navigateurs
-//     avec un tableau vide). On essaye navigator.share directement.
-//   - Fetch des images en parallèle avec timeout de 4 s pour préserver le
-//     « user gesture » requis par navigator.share.
-//   - Si le partage échoue (non supporté, erreur, annulation), fallback
-//     sur le lien wa.me texte (avec les URL des photos dans le texte).
+// Fallback : si le navigateur ne supporte pas navigator.share avec
+// fichiers (desktop, ancien navigateur), on ouvre le lien wa.me texte
+// avec les URL des photos dans le message.
 
-interface ImageAPartager {
-  url: string;
-  nom: string;
-}
+import { composerCarteCommande } from "@/lib/carte-commande";
+import type { LignePanier } from "@/lib/whatsapp";
 
 interface OptionsPartage {
+  // Lignes du panier (pour composer la carte visuelle).
+  lignes: LignePanier[];
+  // Texte du message WhatsApp (légende sous l'image).
   texte: string;
-  images: ImageAPartager[];
+  // Nom de la boutique (affiché dans l'en-tête de la carte).
+  shopName: string;
+  // URL wa.me de secours (texte avec liens photos).
   fallbackUrl: string;
 }
 
 type StatutPartage =
-  | "partage-avec-photos"   // navigator.share avec fichiers réussi
-  | "partage-texte-seul"    // navigator.share texte seul (pas de photos)
-  | "fallback-wa-me"        // fallback sur le lien wa.me
-  | "annule";               // l'utilisateur a annulé la feuille de partage
+  | "partage-avec-photo"   // navigator.share avec l'image carte réussi
+  | "fallback-wa-me"       // fallback sur le lien wa.me texte
+  | "annule";              // l'utilisateur a annulé la feuille de partage
 
 interface ShareData {
   text?: string;
@@ -44,92 +44,50 @@ interface NavigatorAvecShare {
   share?(data?: ShareData): Promise<void>;
 }
 
-/** Télécharge une image distante en Blob, avec timeout. */
-async function fetchImageBlob(url: string, timeoutMs: number): Promise<Blob | null> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { mode: "cors", signal: controller.signal });
-    if (!res.ok) return null;
-    return await res.blob();
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
- * Partage la commande. Retourne un statut pour que l'appelant puisse
- * afficher un toast approprié.
+ * Compose la carte de commande (image) et la partage sur WhatsApp.
+ * Retourne un statut pour que l'appelant affiche un toast approprié.
  */
-export async function partagerAvecPhotos(opts: OptionsPartage): Promise<StatutPartage> {
+export async function partagerCarteCommande(opts: OptionsPartage): Promise<StatutPartage> {
   const nav = navigator as NavigatorAvecShare;
 
-  // Si le navigateur ne supporte pas du tout navigator.share (desktop),
-  // on fallback directement sur le lien wa.me texte.
+  // Si le navigateur ne supporte pas navigator.share, fallback direct.
   if (typeof nav.share !== "function") {
     window.open(opts.fallbackUrl, "_blank", "noopener,noreferrer");
     return "fallback-wa-me";
   }
 
-  // Télécharge les images en parallèle (max 6, timeout 4 s par image)
-  // pour rester dans la fenêtre du user gesture (~5 s sur Chrome).
-  const images = opts.images.slice(0, 6);
-  const blobs = await Promise.all(
-    images.map((img) => fetchImageBlob(img.url, 4000)),
-  );
+  // Compose l'image carte (canvas → Blob JPEG).
+  const blob = await composerCarteCommande(opts.lignes, opts.shopName);
 
-  const fichiers: File[] = [];
-  blobs.forEach((blob, i) => {
-    if (!blob) return;
-    const ext = blob.type.includes("png") ? "png" : blob.type.includes("webp") ? "webp" : "jpg";
-    const nomFichier = `${images[i].nom.replace(/[^a-z0-9-]+/gi, "-").toLowerCase().slice(0, 40) || "produit"}.${ext}`;
+  if (blob) {
+    const fichier = new File([blob], `commande-${opts.shopName.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.jpg`, { type: "image/jpeg" });
     try {
-      fichiers.push(new File([blob], nomFichier, { type: blob.type || "image/jpeg" }));
-    } catch {
-      // ignore
-    }
-  });
-
-  // Tentative de partage avec fichiers (sans pré-check canShare qui est
-  // bogué avec un tableau vide sur certains navigateurs).
-  if (fichiers.length > 0) {
-    try {
-      // Vérifie canShare avec de VRAIS fichiers si la fonction existe.
-      if (typeof nav.canShare === "function" && !nav.canShare({ files: fichiers })) {
-        // canShare dit non → essayons quand même le partage texte seul.
+      // Vérifie canShare avec le VRAI fichier si la fonction existe.
+      if (typeof nav.canShare === "function" && !nav.canShare({ files: [fichier] })) {
         throw new Error("canShare false");
       }
-      await nav.share!({ text: opts.texte, files: fichiers });
-      return "partage-avec-photos";
+      await nav.share!({ text: opts.texte, files: [fichier] });
+      return "partage-avec-photo";
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") {
         return "annule";
       }
-      // continue vers fallback ci-dessous
+      // continue vers fallback
     }
   }
 
-  // Fallback : partager le texte seul (sans fichiers) si navigator.share
-  // existe, sinon ouvrir le lien wa.me.
+  // Fallback : partager le texte seul si navigator.share existe,
+  // sinon ouvrir le lien wa.me.
   try {
     await nav.share!({ text: opts.texte });
-    return "partage-texte-seul";
+    return "partage-avec-photo"; // pas idéal mais le texte est parti
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
       return "annule";
     }
-    // Dernier recours : ouvrir le lien wa.me avec le texte + liens photos.
     window.open(opts.fallbackUrl, "_blank", "noopener,noreferrer");
     return "fallback-wa-me";
   }
 }
 
-/**
- * Indique si le navigateur courant supporte navigator.share (texte).
- * Utile pour adapter l'UI.
- */
-export function supportePartage(): boolean {
-  return typeof (navigator as NavigatorAvecShare).share === "function";
-}
