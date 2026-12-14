@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, Component, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -27,10 +27,24 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle, BadgeCheck, Coins, Clock, Search, Download } from "lucide-react";
+import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle, BadgeCheck, Coins, Clock, Search, Download, TrendingUp } from "lucide-react";
 import { sendRecuPaiementEmail } from "@/lib/email";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from "recharts";
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 
 const KMF = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n);
+
+// Error Boundary : si les graphiques plantent, l'admin reste utilisable.
+class ChartBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() { return { hasError: true }; }
+  render() {
+    if (this.state.hasError) {
+      return <Card><CardContent className="py-8 text-center text-muted-foreground"><p>Graphiques temporairement indisponibles.</p><p className="text-xs mt-1">Les statistiques ci-dessus restent correctes.</p></CardContent></Card>;
+    }
+    return this.props.children;
+  }
+}
 
 export default function Admin() {
   const { userDoc, loading } = useAuth();
@@ -205,6 +219,35 @@ export default function Admin() {
   const txEnAttente = allTransactions.filter(t => t.statut_validation === "en_attente");
   const txRefusees = allTransactions.filter(t => t.statut_validation === "refuse");
   const revenuTotal = txValidees.length * prixAbonnement;
+
+  // Données pour la courbe de revenu (12 derniers mois)
+  const revenuParMois = (() => {
+    const mois: { label: string; revenu: number }[] = [];
+    const now = new Date();
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const label = d.toLocaleDateString("fr-FR", { month: "short" });
+      const count = txValidees.filter(t => {
+        const ms = t.date_soumission?.toMillis?.() ?? 0;
+        if (!ms) return false;
+        const td = new Date(ms);
+        return td.getFullYear() === d.getFullYear() && td.getMonth() === d.getMonth();
+      }).length;
+      mois.push({ label, revenu: count * prixAbonnement });
+    }
+    return mois;
+  })();
+
+  // Données pour le graphique en barres (répartition paiements)
+  const repartitionPaiements = [
+    { label: "Validés", valeur: txValidees.length, couleur: "hsl(142 71% 45%)" },
+    { label: "En attente", valeur: txEnAttente.length, couleur: "hsl(45 93% 47%)" },
+    { label: "Refusés", valeur: txRefusees.length, couleur: "hsl(0 84% 60%)" },
+  ];
+
+  const chartConfig = { revenu: { label: "Revenu", color: "hsl(var(--chart-1))" } } satisfies ChartConfig;
+  const barConfig = { valeur: { label: "Transactions", color: "hsl(var(--chart-1))" } } satisfies ChartConfig;
+
   const entreprisesFiltrees = searchEnt.trim()
     ? entreprises.filter(e => [e.nom_entreprise, e.ville, e.email_contact || "", e.whatsapp_num, e.categorie || ""].join(" ").toLocaleLowerCase("fr").includes(searchEnt.trim().toLocaleLowerCase("fr")))
     : entreprises;
@@ -288,8 +331,11 @@ export default function Admin() {
         </CardContent></Card>
       </div>
 
-      <Tabs defaultValue="transactions" className="w-full bg-white rounded-xl shadow-sm border p-1">
+      <Tabs defaultValue="overview" className="w-full bg-white rounded-xl shadow-sm border p-1">
         <TabsList className="w-full flex justify-start p-1 bg-muted/50 overflow-x-auto h-auto">
+          <TabsTrigger value="overview" className="py-2 px-4 data-[state=active]:bg-background">
+            Vue d'ensemble
+          </TabsTrigger>
           <TabsTrigger value="transactions" className="py-2 px-4 data-[state=active]:bg-background">
             Transactions ({transactions.length})
           </TabsTrigger>
@@ -305,6 +351,59 @@ export default function Admin() {
         </TabsList>
         
         <div className="p-6">
+          {/* Vue d'ensemble avec graphiques (wrappés dans ChartBoundary) */}
+          <TabsContent value="overview" className="m-0 space-y-6 animate-in fade-in">
+            <ChartBoundary>
+              {/* Courbe de revenu par mois */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg flex items-center gap-2"><TrendingUp className="w-5 h-5 text-primary" /> Revenu des abonnements (12 derniers mois)</CardTitle>
+                  <CardDescription>Revenu mensuel en KMF généré par les abonnements validés.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ChartContainer config={chartConfig} className="aspect-auto h-64 w-full">
+                    <AreaChart data={revenuParMois} margin={{ top: 10, right: 20, bottom: 0, left: 8 }}>
+                      <defs>
+                        <linearGradient id="fillRevenu" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="hsl(var(--chart-1))" stopOpacity={0.4} />
+                          <stop offset="100%" stopColor="hsl(var(--chart-1))" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                      <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={20} />
+                      <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : `${v}`} />
+                      <ChartTooltip cursor={false} content={<ChartTooltipContent formatter={(v) => `${KMF(Number(v))} KMF`} />} />
+                      <Area type="monotone" dataKey="revenu" stroke="hsl(var(--chart-1))" strokeWidth={2} fill="url(#fillRevenu)" dot={{ r: 3 }} />
+                    </AreaChart>
+                  </ChartContainer>
+                </CardContent>
+              </Card>
+
+              {/* Bar chart : répartition des paiements */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-lg">Répartition des paiements</CardTitle>
+                  <CardDescription>{allTransactions.length} transactions au total</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ChartContainer config={barConfig} className="aspect-auto h-48 w-full">
+                    <BarChart data={repartitionPaiements} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
+                      <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                      <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} />
+                      <YAxis tickLine={false} axisLine={false} width={32} allowDecimals={false} />
+                      <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
+                      <Bar dataKey="valeur" radius={[6, 6, 0, 0]}>
+                        {repartitionPaiements.map((entry, i) => (
+                          <Cell key={i} fill={entry.couleur} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ChartContainer>
+                </CardContent>
+              </Card>
+            </ChartBoundary>
+          </TabsContent>
+
           <TabsContent value="transactions" className="m-0 space-y-4 animate-in fade-in">
             <div className="flex justify-between items-center">
               <h3 className="text-lg font-semibold">Validation des paiements MVola</h3>
