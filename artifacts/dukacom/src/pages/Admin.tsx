@@ -5,6 +5,7 @@ import {
   getAllUsers,
   getAllEntreprises,
   getPendingTransactions,
+  getAllTransactions,
   getConfig,
   updateConfig,
   updateEntreprise,
@@ -26,8 +27,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle, BadgeCheck } from "lucide-react";
+import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle, BadgeCheck, Coins, Clock, Search, Download } from "lucide-react";
 import { sendRecuPaiementEmail } from "@/lib/email";
+
+const KMF = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n);
 
 export default function Admin() {
   const { userDoc, loading } = useAuth();
@@ -37,7 +40,9 @@ export default function Admin() {
   const [users, setUsers] = useState<UserDoc[]>([]);
   const [entreprises, setEntreprises] = useState<EntrepriseDoc[]>([]);
   const [transactions, setTransactions] = useState<TransactionDoc[]>([]);
+  const [allTransactions, setAllTransactions] = useState<TransactionDoc[]>([]);
   const [config, setConfig] = useState<ConfigDoc | null>(null);
+  const [searchEnt, setSearchEnt] = useState("");
   
   const [isLoadingData, setIsLoadingData] = useState(true);
   
@@ -54,20 +59,23 @@ export default function Admin() {
       }
       
       try {
-        const [u, e, t, c] = await Promise.all([
+        // Promise.allSettled : chaque chargement est indépendant.
+        const [uR, eR, tR, aR, cR] = await Promise.allSettled([
           getAllUsers(),
           getAllEntreprises(),
           getPendingTransactions(),
+          getAllTransactions(),
           getConfig()
         ]);
-        
-        setUsers(u);
-        setEntreprises(e);
-        setTransactions(t);
-        setConfig(c);
-        
-        setMvolaNumber(c.mvola_number);
-        setAbonnementPrix(c.abonnement_mensuel_kmf.toString());
+        if (uR.status === "fulfilled") setUsers(uR.value);
+        if (eR.status === "fulfilled") setEntreprises(eR.value);
+        if (tR.status === "fulfilled") setTransactions(tR.value);
+        if (aR.status === "fulfilled") setAllTransactions(aR.value);
+        if (cR.status === "fulfilled") {
+          setConfig(cR.value);
+          setMvolaNumber(cR.value.mvola_number);
+          setAbonnementPrix(cR.value.abonnement_mensuel_kmf.toString());
+        }
       } catch (err) {
         console.error(err);
         toast({ title: "Erreur", description: "Impossible de charger les données administrateur.", variant: "destructive" });
@@ -192,6 +200,28 @@ export default function Admin() {
 
   const activeEnt = entreprises.filter(e => e.statut_abonnement === "actif").length;
   const suspendedEnt = entreprises.length - activeEnt;
+  const prixAbonnement = config?.abonnement_mensuel_kmf ?? 5000;
+  const txValidees = allTransactions.filter(t => t.statut_validation === "valide");
+  const txEnAttente = allTransactions.filter(t => t.statut_validation === "en_attente");
+  const txRefusees = allTransactions.filter(t => t.statut_validation === "refuse");
+  const revenuTotal = txValidees.length * prixAbonnement;
+  const entreprisesFiltrees = searchEnt.trim()
+    ? entreprises.filter(e => [e.nom_entreprise, e.ville, e.email_contact || "", e.whatsapp_num, e.categorie || ""].join(" ").toLocaleLowerCase("fr").includes(searchEnt.trim().toLocaleLowerCase("fr")))
+    : entreprises;
+
+  const handleExportEntreprises = () => {
+    const header = ["Nom", "Ville", "WhatsApp", "Email", "Categorie", "Statut", "Verifiee", "Expiration"];
+    const rows = entreprises.map(e => {
+      const exp = e.date_expiration_abonnement?.toDate?.();
+      return [e.nom_entreprise, e.ville, e.whatsapp_num, e.email_contact || "", e.categorie || "", e.statut_abonnement, e.verifie ? "Oui" : "Non", exp ? exp.toLocaleDateString("fr-FR") : ""]
+        .map(c => { const s = String(c).replace(/"/g, '""'); return /[;"\n]/.test(s) ? `"${s}"` : s; }).join(";");
+    });
+    const blob = new Blob(["\uFEFF" + [header.join(";"), ...rows].join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `entreprises-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -236,6 +266,26 @@ export default function Admin() {
             </div>
           </CardContent>
         </Card>
+      </div>
+
+      {/* Stats paiements */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+        <Card><CardContent className="p-5 flex items-center gap-3">
+          <Coins className="w-8 h-8 text-amber-500" />
+          <div><p className="text-xs text-muted-foreground uppercase">Revenu</p><p className="text-xl font-bold">{KMF(revenuTotal)} KMF</p></div>
+        </CardContent></Card>
+        <Card className="border-green-200"><CardContent className="p-5 flex items-center gap-3">
+          <CheckCircle className="w-8 h-8 text-green-500" />
+          <div><p className="text-xs text-muted-foreground uppercase">Validés</p><p className="text-xl font-bold text-green-600">{txValidees.length}</p></div>
+        </CardContent></Card>
+        <Card className="border-amber-200"><CardContent className="p-5 flex items-center gap-3">
+          <Clock className="w-8 h-8 text-amber-500" />
+          <div><p className="text-xs text-muted-foreground uppercase">En attente</p><p className="text-xl font-bold text-amber-600">{txEnAttente.length}</p></div>
+        </CardContent></Card>
+        <Card className="border-red-200"><CardContent className="p-5 flex items-center gap-3">
+          <XCircle className="w-8 h-8 text-red-500" />
+          <div><p className="text-xs text-muted-foreground uppercase">Refusés</p><p className="text-xl font-bold text-red-600">{txRefusees.length}</p></div>
+        </CardContent></Card>
       </div>
 
       <Tabs defaultValue="transactions" className="w-full bg-white rounded-xl shadow-sm border p-1">
@@ -312,7 +362,18 @@ export default function Admin() {
           </TabsContent>
 
           <TabsContent value="entreprises" className="m-0 space-y-4 animate-in fade-in">
-            <h3 className="text-lg font-semibold">Liste des entreprises</h3>
+            <div className="flex flex-col sm:flex-row justify-between gap-3">
+              <h3 className="text-lg font-semibold">Liste des entreprises ({entreprisesFiltrees.length})</h3>
+              <div className="flex gap-2">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input value={searchEnt} onChange={(e) => setSearchEnt(e.target.value)} placeholder="Rechercher…" className="pl-9 w-48" />
+                </div>
+                <Button variant="outline" size="sm" onClick={handleExportEntreprises}>
+                  <Download className="w-4 h-4 mr-2" /> Export CSV
+                </Button>
+              </div>
+            </div>
             <div className="border rounded-lg overflow-hidden">
               <Table>
                 <TableHeader className="bg-muted/50">
@@ -326,7 +387,7 @@ export default function Admin() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {entreprises.map(e => {
+                  {entreprisesFiltrees.map(e => {
                     const isExp = e.statut_abonnement === "suspendu";
                     const expDate = e.date_expiration_abonnement?.toDate();
                     const daysLeft = daysUntilExpiration(e.date_expiration_abonnement);
