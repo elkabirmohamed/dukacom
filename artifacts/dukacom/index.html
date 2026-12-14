@@ -30,12 +30,30 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <!-- Service worker désactivé temporairement (causait des problèmes de
+         cache bloquant l'admin). Pour réactiver, décommenter le bloc ci-dessous
+         et s'assurer que sw.js utilise network-first pour les scripts. -->
+    <!--
     <script>
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
           navigator.serviceWorker.register("/sw.js").catch(function (e) {
             console.warn("SW registration failed:", e);
           });
+        });
+      }
+    </script>
+    -->
+    <!-- Force la suppression des anciens service workers -->
+    <script>
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(registrations) {
+          registrations.forEach(function(registration) {
+            registration.unregister();
+          });
+        });
+        caches.keys().then(function(names) {
+          names.forEach(function(name) { caches.delete(name); });
         });
       }
     </script>
