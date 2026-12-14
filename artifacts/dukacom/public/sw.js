@@ -3,7 +3,7 @@
 // même hors connexion. Les données produits restent servies par Firestore
 // en temps réel (requête réseau).
 
-const CACHE_NAME = "dukacom-shell-v1";
+const CACHE_NAME = "dukacom-shell-v2";
 const SHELL_ASSETS = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/favicon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -40,8 +40,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Stratégie « stale-while-revalidate » pour les assets statiques.
-  if (request.destination === "style" || request.destination === "script" || request.destination === "image") {
+  // Stratégie « network-first » pour les scripts et styles — toujours
+  // la dernière version (évite qu'un ancien chunk JS en cache crashe la page).
+  if (request.destination === "style" || request.destination === "script") {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          return response;
+        })
+        .catch(() => caches.match(request)),
+    );
+    return;
+  }
+
+  // Stratégie « stale-while-revalidate » pour les images seulement.
+  if (request.destination === "image") {
     event.respondWith(
       caches.match(request).then((cached) => {
         const network = fetch(request)
