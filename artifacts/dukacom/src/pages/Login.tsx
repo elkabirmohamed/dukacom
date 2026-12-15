@@ -56,10 +56,10 @@ export default function Login() {
       {/* Décor global — visible sur TOUS les écrans */}
       <div className="absolute inset-0 pointer-events-none bg-gradient-to-br from-primary via-primary to-[hsl(217_50%_18%)]" />
       {/* Cercles lumineux animés */}
-      <div className="absolute -top-20 -left-10 h-72 w-72 rounded-full bg-[hsl(var(--whatsapp))] opacity-30 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "4s" }} />
-      <div className="absolute top-1/4 -right-16 h-80 w-80 rounded-full bg-emerald-400 opacity-20 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "6s", animationDelay: "1s" }} />
-      <div className="absolute -bottom-20 left-1/4 h-64 w-64 rounded-full bg-white opacity-10 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "5s", animationDelay: "2s" }} />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 h-96 w-96 rounded-full bg-[hsl(var(--whatsapp))] opacity-10 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "7s", animationDelay: "3s" }} />
+      <div className="absolute -top-20 -left-10 h-72 w-72 rounded-full bg-primary opacity-30 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "4s" }} />
+      <div className="absolute top-1/4 -right-16 h-80 w-80 rounded-full bg-primary opacity-25 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "6s", animationDelay: "1s" }} />
+      <div className="absolute -bottom-20 left-1/4 h-64 w-64 rounded-full bg-primary opacity-20 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "5s", animationDelay: "2s" }} />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 h-96 w-96 rounded-full bg-primary opacity-15 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "7s", animationDelay: "3s" }} />
 
       {/* Contenu — centré sur fond glassmorphism */}
       <div className="relative z-10 flex-1 flex items-center justify-center p-4 sm:p-8">
@@ -133,17 +133,17 @@ export default function Login() {
           {/* Stats en bas */}
           <div className="grid grid-cols-3 gap-4 mt-6">
             <div className="text-center">
-              <TrendingUp className="h-5 w-5 text-emerald-300 mx-auto mb-1" />
+              <TrendingUp className="h-5 w-5 text-blue-300 mx-auto mb-1" />
               <p className="text-lg font-bold text-white">100%</p>
               <p className="text-xs text-white/50">Comorien</p>
             </div>
             <div className="text-center">
-              <MessageCircle className="h-5 w-5 text-emerald-300 mx-auto mb-1" />
+              <MessageCircle className="h-5 w-5 text-blue-300 mx-auto mb-1" />
               <p className="text-lg font-bold text-white">0%</p>
               <p className="text-xs text-white/50">Commission</p>
             </div>
             <div className="text-center">
-              <Sparkles className="h-5 w-5 text-emerald-300 mx-auto mb-1" />
+              <Sparkles className="h-5 w-5 text-blue-300 mx-auto mb-1" />
               <p className="text-lg font-bold text-white">30j</p>
               <p className="text-xs text-white/50">Essai gratuit</p>
             </div>

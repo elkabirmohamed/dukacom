@@ -38,9 +38,9 @@ export default function Register() {
     <div className="min-h-[calc(100vh-4rem)] flex relative overflow-hidden">
       {/* Décor global — visible sur TOUS les écrans */}
       <div className="absolute inset-0 pointer-events-none bg-gradient-to-br from-primary via-primary to-[hsl(217_50%_18%)]" />
-      <div className="absolute -top-20 -right-10 h-72 w-72 rounded-full bg-[hsl(var(--whatsapp))] opacity-30 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "4s" }} />
-      <div className="absolute top-1/3 -left-16 h-80 w-80 rounded-full bg-emerald-400 opacity-20 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "6s", animationDelay: "1s" }} />
-      <div className="absolute -bottom-20 right-1/4 h-64 w-64 rounded-full bg-white opacity-10 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "5s", animationDelay: "2s" }} />
+      <div className="absolute -top-20 -right-10 h-72 w-72 rounded-full bg-primary opacity-30 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "4s" }} />
+      <div className="absolute top-1/3 -left-16 h-80 w-80 rounded-full bg-primary opacity-25 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "6s", animationDelay: "1s" }} />
+      <div className="absolute -bottom-20 right-1/4 h-64 w-64 rounded-full bg-primary opacity-20 blur-3xl animate-pulse pointer-events-none" style={{ animationDuration: "5s", animationDelay: "2s" }} />
 
       {/* Contenu */}
       <div className="relative z-10 flex-1 flex items-center justify-center p-4 sm:p-8 py-12">
@@ -121,15 +121,15 @@ export default function Register() {
           {/* Avantages en bas */}
           <div className="grid grid-cols-3 gap-4 mt-6">
             <div className="text-center">
-              <ShoppingBag className="h-5 w-5 text-emerald-300 mx-auto mb-1" />
+              <ShoppingBag className="h-5 w-5 text-blue-300 mx-auto mb-1" />
               <p className="text-xs text-white/60">Acheteurs</p>
             </div>
             <div className="text-center">
-              <Store className="h-5 w-5 text-emerald-300 mx-auto mb-1" />
+              <Store className="h-5 w-5 text-blue-300 mx-auto mb-1" />
               <p className="text-xs text-white/60">Vendeurs</p>
             </div>
             <div className="text-center">
-              <MessageCircle className="h-5 w-5 text-emerald-300 mx-auto mb-1" />
+              <MessageCircle className="h-5 w-5 text-blue-300 mx-auto mb-1" />
               <p className="text-xs text-white/60">WhatsApp</p>
             </div>
           </div>
