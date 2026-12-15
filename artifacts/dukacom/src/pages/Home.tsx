@@ -601,6 +601,7 @@ export default function Home() {
                 <li><Link href="/faq" className="hover:text-white transition-colors">FAQ — Questions fréquentes</Link></li>
                 <li><Link href="/cgu" className="hover:text-white transition-colors">Conditions d'utilisation</Link></li>
                 <li><Link href="/confidentialite" className="hover:text-white transition-colors">Confidentialité</Link></li>
+                <li><a href="https://wa.me/212657768653" target="_blank" rel="noreferrer" className="hover:text-white transition-colors flex items-center gap-1.5"><MessageCircle className="w-3.5 h-3.5" /> Contacter DukaCom</a></li>
               </ul>
             </div>
           </div>
@@ -613,6 +614,11 @@ export default function Home() {
           </div>
         </div>
       </footer>
+    {/* Bouton flottant Contacter DukaCom sur WhatsApp */}
+    <a href="https://wa.me/212657768653" target="_blank" rel="noreferrer" className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-full bg-[hsl(var(--whatsapp))] px-5 py-3 text-white font-medium shadow-lg hover:scale-105 transition-transform">
+      <MessageCircle className="w-5 h-5" />
+      Contacter DukaCom
+    </a>
     </div>
   );
 }
