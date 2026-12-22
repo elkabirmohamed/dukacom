@@ -65,6 +65,7 @@ import {
   serverTimestamp,
   Timestamp,
 } from "@/lib/firestore-helpers";
+import { envoyerFactureWhatsApp } from "@/lib/whatsapp-notifications";
 
 const KMF = (value: number) =>
   new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(value);
@@ -395,6 +396,31 @@ export default function VentesComptabilite({ entreprise, produits, onStockChange
         title: "Vente enregistrée",
         description: `${quantite} × ${nomProduit} — ${KMF(prix * quantite)} KMF.${stockInfo}`,
       });
+
+      // B2B : envoyer la facture sur WhatsApp si le téléphone client est renseigné
+      if (venteTelClient.trim()) {
+        envoyerFactureWhatsApp({
+          buyerPhone: venteTelClient.trim(),
+          shopName: entreprise.nom_entreprise,
+          numeroFacture: `FAC-${dateVente.toDate().getFullYear()}-${newId.slice(0, 4).toUpperCase().padEnd(4, "0")}`,
+          ventes: [{
+            id_vente: newId,
+            id_entreprise_fk: entreprise.id_entreprise!,
+            nom_produit: nomProduit,
+            prix_unitaire_kmf: prix,
+            quantite,
+            boutique: entreprise.nom_entreprise,
+            date_vente: dateVente,
+            date_saisie: Timestamp.now(),
+          }],
+          totalKmf: prix * quantite,
+        }).then(result => {
+          if (result.envoyé) {
+            toast({ title: "Facture envoyée sur WhatsApp", description: `La facture a été envoyée à ${venteTelClient.trim()}.` });
+          }
+        });
+      }
+
       setIsVenteModalOpen(false);
       setVenteProduitId("");
       setVenteQuantite("1");
