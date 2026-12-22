@@ -224,15 +224,27 @@ export default async function handler(req: ReceiptRequest, res: ReceiptResponse)
     if (!response.ok) {
       const errText = await response.text().catch(() => "");
       console.error("Resend API error:", response.status, errText);
+      // Le message détaillé de Resend (ex : restriction du mode test) est
+      // renvoyé au client pour aider à corriger la configuration.
+      let resendMessage = "";
+      try {
+        const parsed = JSON.parse(errText) as { message?: string };
+        resendMessage = parsed.message || "";
+      } catch {
+        resendMessage = errText.slice(0, 200);
+      }
       let hint = "";
       if (response.status === 401 || response.status === 403) {
         hint = " Clé API Resend invalide ou révoquée.";
+      } else if (response.status === 422 && /testing emails to your own email/i.test(resendMessage)) {
+        hint = " Mode test Resend : avec l'expéditeur par défaut onboarding@resend.dev, Resend n'envoie qu'à l'adresse e-mail de votre propre compte Resend. Pour envoyer les reçus à vos commerçants, vérifiez votre domaine dans Resend puis ajoutez la variable RESEND_FROM sur Vercel (ex : DukaCom <reception@votredomaine.com>).";
       } else if (response.status === 422) {
-        hint = " Adresse d'envoi non vérifiée — vérifiez votre domaine dans Resend, ou utilisez onboarding@resend.dev pour les tests.";
+        hint = " Adresse d'expédition non vérifiée — vérifiez votre domaine dans Resend, ou définissez RESEND_FROM sur Vercel.";
       }
       res.status(502).json({
         success: false,
         error: `Resend a répondu ${response.status}.${hint}`.trim(),
+        resendMessage: resendMessage || undefined,
       });
       return;
     }
