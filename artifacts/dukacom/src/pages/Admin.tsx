@@ -27,16 +27,21 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle, BadgeCheck, Coins, Clock, Search, Download } from "lucide-react";
+import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle, BadgeCheck, Coins, Clock, Search, Download, AlertTriangle, RefreshCw } from "lucide-react";
 import { sendRecuPaiementEmail } from "@/lib/email";
 import { envoyerRecuWhatsApp } from "@/lib/whatsapp-notifications";
 
 const KMF = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n);
 
 export default function Admin() {
-  const { userDoc, loading } = useAuth();
+  const { userDoc, loading, currentUser, profileError, refreshUserDoc } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+
+  // Connecté mais profil illisible (Firestore momentanément inaccessible…) :
+  // on affichera une carte explicite avec bouton « Réessayer » au lieu de
+  // rediriger silencieusement vers l'accueil (« l'espace ne s'ouvre pas »).
+  const profilIndisponible = !!currentUser && !userDoc && profileError;
 
   const [users, setUsers] = useState<UserDoc[]>([]);
   const [entreprises, setEntreprises] = useState<EntrepriseDoc[]>([]);
@@ -55,6 +60,12 @@ export default function Admin() {
   useEffect(() => {
     async function loadData() {
       if (!userDoc || (userDoc.role !== "admin" && !userDoc.isAdmin)) {
+        // Connecté mais profil illisible : ne pas rediriger silencieusement,
+        // on garde la page pour afficher la carte « Réessayer » ci-dessous.
+        if (profilIndisponible) {
+          setIsLoadingData(false);
+          return;
+        }
         setLocation("/");
         return;
       }
@@ -88,7 +99,7 @@ export default function Admin() {
     }
     
     if (!loading) loadData();
-  }, [userDoc, loading, setLocation, toast]);
+  }, [userDoc, loading, profilIndisponible, setLocation, toast]);
 
   const handleToggleVerifie = async (entId: string, currentlyVerified: boolean) => {
     try {
@@ -212,6 +223,39 @@ export default function Admin() {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  // Connecté mais profil Firestore illisible : carte explicite plutôt qu'une
+  // redirection muette vers l'accueil (symptôme « l'espace ne s'ouvre pas »).
+  if (profilIndisponible) {
+    return (
+      <div className="container mx-auto px-4 py-16 flex justify-center">
+        <Card className="max-w-lg w-full">
+          <CardContent className="p-8 text-center space-y-4">
+            <div className="mx-auto w-14 h-14 rounded-full bg-amber-100 flex items-center justify-center">
+              <AlertTriangle className="w-7 h-7 text-amber-600" />
+            </div>
+            <div className="space-y-1">
+              <h1 className="text-xl font-semibold">Espace administratif momentanément indisponible</h1>
+              <p className="text-sm text-muted-foreground">
+                Vous êtes bien connecté, mais votre profil n'a pas pu être lu depuis la base de
+                données (connexion instable ou maintenance côté Firebase). Aucune donnée n'est
+                perdue — réessayez dans quelques instants.
+              </p>
+            </div>
+            <div className="flex justify-center gap-3 pt-1">
+              <Button onClick={() => refreshUserDoc()} className="gap-2">
+                <RefreshCw className="w-4 h-4" />
+                Réessayer
+              </Button>
+              <Button variant="outline" onClick={() => window.location.reload()}>
+                Recharger la page
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }

@@ -472,7 +472,10 @@ export async function updateConfig(data: Partial<ConfigDoc>): Promise<void> {
 
 // ─── Utils ────────────────────────────────────────────────────────────────────
 
-export function daysUntilExpiration(expiration: Timestamp): number {
+export function daysUntilExpiration(expiration: Timestamp | null | undefined): number {
+  // Défensif : une entreprise sans date d'expiration (créée avant le champ,
+  // document corrompu…) ne doit jamais faire planter le rendu de l'admin.
+  if (!expiration || typeof expiration.toMillis !== "function") return 0;
   const now = Date.now();
   const exp = expiration.toMillis();
   const diff = exp - now;

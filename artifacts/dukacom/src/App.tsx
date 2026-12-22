@@ -7,6 +7,7 @@ import NotFound from '@/pages/not-found';
 import { Route, Switch, Router as WouterRouter } from 'wouter';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { Navbar } from '@/components/layout/Navbar';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Loader2 } from 'lucide-react';
 
 // Pages
@@ -73,7 +74,12 @@ function App() {
               <div className="min-h-screen bg-background text-foreground flex flex-col">
                 <Navbar />
                 <main className="flex-1 flex flex-col">
-                  <Router />
+                  {/* Filet de sécurité : toute erreur de rendu (ou chunk JS
+                      introuvable) affiche un message + bouton « Réessayer »
+                      au lieu d'un écran blanc. */}
+                  <ErrorBoundary section="la page demandée">
+                    <Router />
+                  </ErrorBoundary>
                 </main>
               </div>
             </WouterRouter>
