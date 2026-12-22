@@ -66,16 +66,21 @@ export async function sendRecuPaiementEmail(params: RecuEmailParams): Promise<Re
     const data = (await response.json().catch(() => ({}))) as {
       success?: boolean;
       error?: string;
+      resendMessage?: string;
     };
 
     if (response.ok && data.success) {
       return { envoye: true };
     }
 
+    // Le message détaillé de Resend (ex : restriction du mode test) est
+    // ajouté au détail pour aider à corriger la configuration.
+    const detail = [data.error, data.resendMessage].filter(Boolean).join(" — ");
+
     return {
       envoye: false,
       raison: "erreur_envoi",
-      detail: data.error || `Réponse HTTP ${response.status}`,
+      detail: detail || `Réponse HTTP ${response.status}`,
     };
   } catch (err) {
     console.error("Échec de l'envoi du reçu par e-mail :", err);
