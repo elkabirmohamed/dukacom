@@ -10,6 +10,7 @@ import {
 import type { EntrepriseDoc, ProduitDoc } from "@/lib/firestore-helpers";
 import { DUKACOM_SITE_URL } from "@/lib/whatsapp";
 import ShopQrCode from "@/components/dashboard/ShopQrCode";
+import CarteBoutique from "@/components/dashboard/CarteBoutique";
 
 interface ShopDashboardOverviewProps {
   entreprise: EntrepriseDoc;
@@ -217,6 +218,12 @@ export default function ShopDashboardOverview({
       <ShopQrCode
         shopUrl={shopUrl}
         shopName={entreprise.nom_entreprise}
+      />
+
+      {/* Carte officielle téléchargeable : DukaCom + vendeur + lien + QR */}
+      <CarteBoutique
+        entreprise={entreprise}
+        shopUrl={shopUrl}
       />
     </div>
   );
