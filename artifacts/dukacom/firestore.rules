@@ -89,12 +89,41 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
-      allow create: if signedIn() && request.auth.uid == userId;
-      allow update: if signedIn() && (request.auth.uid == userId || isAdmin());
+      // Création : rôle initial limité à visiteur/vendeur, champ isAdmin interdit.
+      // Sinon n'importe qui pourrait créer son profil directement en admin.
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role in ['visiteur', 'vendeur']
+        && !('isAdmin' in request.resource.data.keys());
+      // Mise à jour : par un admin, OU auto-promotion visiteur→vendeur
+      // uniquement (champ « role » seul, jamais →admin, jamais isAdmin).
+      // Prouvé par test : l'ancienne règle permettait à N'IMPORTE QUEL
+      // utilisateur de se promouvoir administrateur tout seul.
+      allow update: if signedIn() && (
+        isAdmin()
+        || (
+          request.auth.uid == userId
+          && (!('role' in resource.data.keys()) || resource.data.role == 'visiteur')
+          && request.resource.data.role == 'vendeur'
+          && !('isAdmin' in request.resource.data.keys())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+        )
+      );
     }
 
     match /transactions/{transactionId} {
-      allow read, create: if signedIn();
+      // Lecture : admin ou propriétaire de la boutique concernée
+      // (les reçus MVola ne doivent pas être publics entre vendeurs).
+      allow read: if isAdmin()
+        || (
+          signedIn()
+          && resource.data.keys().hasAny(['id_entreprise_fk'])
+          && ownsCompanyId(resource.data.id_entreprise_fk)
+        );
+      // Création : uniquement pour sa propre boutique.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasAny(['id_entreprise_fk'])
+        && ownsCompanyId(request.resource.data.id_entreprise_fk);
       allow update, delete: if isAdmin();
     }
 

@@ -117,7 +117,7 @@ export function Navbar() {
             </>
           ) : (
             <div className="flex items-center gap-2">
-              {userDoc?.isAdmin && (
+              {(userDoc?.isAdmin || userDoc?.role === "admin") && (
                 <Button variant="ghost" size="icon" asChild title="Administration">
                   <Link href="/admin">
                     <ShieldCheck className="w-5 h-5 text-destructive" />
