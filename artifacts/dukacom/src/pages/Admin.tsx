@@ -219,6 +219,20 @@ export default function Admin() {
     }
   };
 
+  // Recherche entreprises — useMemo DOIT être appelé à chaque rendu, AVANT
+  // tout return anticipé (sinon React erreur #310 « Rendered more hooks
+  // than during the previous render » : le 1er rendu spinner appelle N
+  // hooks, le 2e rendu chargé en appelle N+1 → crash = l'écran blanc qui
+  // réapparaissait sans cesse sur l'admin).
+  const entreprisesFiltrees = useMemo(() => {
+    const q = searchEnt.trim().toLocaleLowerCase("fr");
+    if (!q) return entreprises;
+    return entreprises.filter((e) =>
+      [e.nom_entreprise, e.ville, e.email_contact || "", e.whatsapp_num, e.categorie || ""]
+        .join(" ").toLocaleLowerCase("fr").includes(q),
+    );
+  }, [entreprises, searchEnt]);
+
   if (loading || isLoadingData) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -269,16 +283,6 @@ export default function Admin() {
   const txEnAttente = allTransactions.filter(t => t.statut_validation === "en_attente");
   const txRefusees = allTransactions.filter(t => t.statut_validation === "refuse");
   const revenuTotal = txValidees.length * prixAbonnement;
-
-  // Recherche entreprises
-  const entreprisesFiltrees = useMemo(() => {
-    const q = searchEnt.trim().toLocaleLowerCase("fr");
-    if (!q) return entreprises;
-    return entreprises.filter((e) =>
-      [e.nom_entreprise, e.ville, e.email_contact || "", e.whatsapp_num, e.categorie || ""]
-        .join(" ").toLocaleLowerCase("fr").includes(q),
-    );
-  }, [entreprises, searchEnt]);
 
   const handleExportEntreprises = () => {
     const header = ["Nom", "Ville", "WhatsApp", "Email", "Categorie", "Statut", "Verifiee", "Expiration"];
