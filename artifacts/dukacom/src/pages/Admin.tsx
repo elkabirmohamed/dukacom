@@ -30,6 +30,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, Users, Store, Activity, ExternalLink, CheckCircle, XCircle, BadgeCheck, Coins, Clock, Search, Download, AlertTriangle, RefreshCw } from "lucide-react";
 import { sendRecuPaiementEmail } from "@/lib/email";
 import { envoyerRecuWhatsApp } from "@/lib/whatsapp-notifications";
+import SectionRevenusAdmin from "@/components/admin/SectionRevenusAdmin";
 
 const KMF = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 }).format(n);
 
@@ -383,6 +384,13 @@ export default function Admin() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Revenus & dépenses — nouvelle section additionnelle (courbe + déduction
+          des dépenses). Ne modifie aucun calcul existant ci-dessus. */}
+      <SectionRevenusAdmin
+        transactions={allTransactions}
+        prixAbonnement={prixAbonnement}
+      />
 
       <Tabs defaultValue="transactions" className="w-full bg-white rounded-xl shadow-sm border p-1">
         <TabsList className="w-full flex justify-start p-1 bg-muted/50 overflow-x-auto h-auto">
